@@ -1,0 +1,100 @@
+# File map
+
+Open these files first. Paths are under `src/` unless noted.
+
+## Start / conventions
+
+| Concern | Path |
+| --- | --- |
+| ninjabrowser agent entry | `../AGENTS.md` (workspace root) |
+| ninjabrowser memory docs | `brave/docs/ninjabrowser/` |
+| Brave agent conventions | `brave/.claude/CLAUDE.md` |
+| Brave docs index | `brave/docs/README.md` |
+| Brave best practices | `brave/docs/best_practices.md` |
+
+## Window, layout, toolbar
+
+| Concern | Path |
+| --- | --- |
+| Brave browser window | `brave/browser/ui/views/frame/brave_browser_view.h` `.cc` |
+| Tabbed layout | `brave/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl.h` `.cc` |
+| Layout tests | `brave/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl_unittest.cc` |
+| Toolbar | `brave/browser/ui/views/toolbar/brave_toolbar_view.h` `.cc` |
+| Side panel button | `brave/browser/ui/views/toolbar/side_panel_button.cc` |
+
+## Sidebar
+
+| Concern | Path |
+| --- | --- |
+| Feature flags | `brave/components/sidebar/common/features.h` `.cc` |
+| Item model | `brave/components/sidebar/browser/sidebar_item.h` `.cc` |
+| Prefs | `brave/components/sidebar/browser/pref_names.h` |
+| Item JSON keys | `brave/components/sidebar/browser/constants.h` |
+| Per-profile service | `brave/components/sidebar/browser/sidebar_service.h` `.cc` |
+| Service factory / default show option | `brave/browser/ui/sidebar/sidebar_service_factory.cc` |
+| Default show option helper | `brave/browser/ui/sidebar/sidebar_utils.h` `.cc` |
+| Window controller | `brave/browser/ui/sidebar/sidebar_controller.h` `.cc` |
+| Window model | `brave/browser/ui/sidebar/sidebar_model.h` `.cc` |
+| Built-in catalog | `brave/browser/ui/sidebar/built_in_item_catalog.h` `.cc` |
+| Built-in availability | `brave/browser/ui/sidebar/profile_built_in_item_provider.h` `.cc` |
+| Sidebar Views host | `brave/browser/ui/views/sidebar/sidebar_container_view.h` `.cc` |
+| Sidebar item list UI | `brave/browser/ui/views/sidebar/sidebar_items_contents_view.cc` |
+| Sidebar browser tests | `brave/browser/ui/sidebar/sidebar_browsertest.cc` |
+| Sidebar interactive tests | `brave/browser/ui/sidebar/sidebar_interactive_ui_tests.cc` |
+
+## Website panel
+
+| Concern | Path |
+| --- | --- |
+| Panel controller | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` |
+| Hidden pinned-tab marker | `brave/browser/ui/tabs/public/web_panel_marker.h` |
+| Multi-contents host / resize | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h` `.cc` |
+| Panel mini toolbar | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h` `.cc` |
+| Panel animations | `brave/browser/ui/views/animations/web_panel_animations.h` |
+| about:flags entry | `brave/browser/about_flags.cc` (`sidebar-web-panel`) |
+| Web panel browser tests | `brave/browser/ui/sidebar/web_panel_browsertest.cc` |
+| Web panel interactive tests | `brave/browser/ui/sidebar/web_panel_interactive_ui_tests.cc` |
+
+## Vertical tabs
+
+| Concern | Path |
+| --- | --- |
+| Brave vertical-tab controller | `brave/browser/ui/tabs/public/vertical_tab_controller.h` |
+| Controller impl | `brave/browser/ui/tabs/vertical_tab_controller.cc` |
+| Brave prefs | `brave/chromium_src/chrome/common/pref_names.h` (`kBraveVerticalTabsEnabled`, collapse, side, width) |
+| Region view | `brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h` `.cc` |
+| Browser tests | `brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_browsertest.cc` |
+| Tab strip model | `brave/browser/ui/tabs/brave_tab_strip_model.h` |
+
+## Containers
+
+| Concern | Path |
+| --- | --- |
+| Build flag | `brave/components/containers/buildflags/buildflags.gni` |
+| Runtime feature | `brave/components/containers/core/common/features.h` `.cc` |
+| Inherit storage partition | `brave/browser/containers/containers_navigator_utils.h` `.cc` |
+| Chromium navigator overlay | `brave/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc` |
+
+## Optional features / P3A / GN
+
+| Concern | Path |
+| --- | --- |
+| Wallet flag | `brave/components/brave_wallet/common/buildflags/buildflags.gni` |
+| Rewards flag | `brave/components/brave_rewards/core/buildflags/buildflags.gni` |
+| VPN flags | `brave/components/brave_vpn/common/buildflags/buildflags.gni` |
+| News flag | `brave/components/brave_news/common/buildflags/buildflags.gni` |
+| Talk flag | `brave/components/brave_talk/buildflags/buildflags.gni` |
+| Tor flag | `brave/components/tor/buildflags/buildflags.gni` |
+| AI Chat flag | `brave/components/ai_chat/core/common/buildflags/buildflags.gni` |
+| Stats updater flag | `brave/browser/brave_stats/buildflags.gni` |
+| Origin branding flag | `brave/components/brave_origin/buildflags/buildflags.gni` |
+| P3A component | `brave/components/p3a/` |
+| P3A pref | `brave/components/p3a/pref_names.h` (`kP3AEnabled`) |
+| P3A policy | `brave/components/policy/resources/templates/policy_definitions/BraveSoftware/BraveP3AEnabled.yaml` |
+| Current GN args | `out/Component/args.gn` and `out/Component/args_generated.gni` |
+
+## Preserve
+
+| Path | Why |
+| --- | --- |
+| `brave/build/commands/lib/repositories.ts` | Uncommitted local diff as of 2026-12-26 |

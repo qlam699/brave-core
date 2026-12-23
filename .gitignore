@@ -119,6 +119,9 @@ buildServer.json
 .claude/CLAUDE.md
 .claude/worktrees/
 
+# Local Grok rule copy. Product notes live in docs/ninjabrowser/.
+.grok/
+
 # Generated agent-skill discovery dirs. Source of truth is agents/skills/;
 # .claude/skills/ and .agents/skills/ are populated with symlinks by
 # agents/skills/setup.py on sync.

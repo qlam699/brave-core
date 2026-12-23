@@ -1,0 +1,118 @@
+# Build and launch
+
+Commands below match this Windows checkout. Re-check
+`src/brave/docs/ninjabrowser/CHECKOUT.md` if the output directory or channel
+changes.
+
+## PATH
+
+`gn` and `ninja` are in depot_tools, not necessarily on the session PATH.
+
+PowerShell:
+
+```powershell
+$env:PATH = "D:\workspace\ninjabrowser\src\third_party\depot_tools;$env:PATH"
+```
+
+bash:
+
+```bash
+export PATH="/d/workspace/ninjabrowser/src/third_party/depot_tools:$PATH"
+```
+
+## Incremental Brave build
+
+From `src/brave`:
+
+```powershell
+$env:PATH = "D:\workspace\ninjabrowser\src\third_party\depot_tools;$env:PATH"
+cd D:\workspace\ninjabrowser\src\brave
+pnpm run build
+pnpm run start
+```
+
+Direct launch of the existing binary:
+
+```powershell
+D:\workspace\ninjabrowser\src\out\Component\brave.exe
+```
+
+`pnpm run start` is the Brave wrapper around launching the built browser.
+The existing `brave.exe` is from an earlier build and was **not** relaunched
+during the 2026-12-26 documentation pass.
+
+`pnpm run build` is incremental. It still touches `chromium_src` overrides,
+updates branding, and regenerates Ninja files before compiling. After GN is
+already generated, a C++-only edit can use the shorter loop:
+
+```bash
+export PATH="/d/workspace/ninjabrowser/src/third_party/depot_tools:$PATH"
+autoninja -C "D:/workspace/ninjabrowser/src/out/Component" brave
+D:/workspace/ninjabrowser/src/out/Component/brave.exe
+```
+
+Close the running browser before rebuilding on Windows. Use `pnpm run build`
+again after `BUILD.gn`, `args.gn`, or `chromium_src` changes.
+
+## GN args
+
+User-editable file: `src/out/Component/args.gn`.
+
+Keep the existing `import("//out/Component/args_generated.gni")` line.
+Put ninjabrowser overrides **after** that import.
+
+Do not delete feature directories to turn a Brave feature off. Use the
+official flags listed in `ARCHITECTURE.md`.
+
+Do **not** set `is_brave_origin_branded=true` for ninjabrowser.
+
+P3A: no verified compile-out GN arg yet. Pref `brave.p3a.enabled` and policy
+`BraveP3AEnabled` exist. Confirm a supported disable path before changing
+P3A.
+
+After MVP UI works, candidate args to evaluate:
+
+```
+enable_brave_wallet=false
+enable_brave_rewards=false
+enable_brave_vpn=false
+enable_brave_news=false
+enable_brave_talk=false
+enable_tor=false
+enable_brave_stats_updater=false
+enable_ai_chat=false
+```
+
+Only add a flag after confirming it is a real `declare_args()` in this
+checkout. Regenerating GN is required after args change.
+
+## Tests
+
+Narrowest relevant tests after sidebar / web-panel work:
+
+- `brave/browser/ui/sidebar/web_panel_browsertest.cc`
+- `brave/browser/ui/sidebar/sidebar_browsertest.cc`
+- `brave/browser/ui/sidebar/web_panel_interactive_ui_tests.cc`
+- `brave/components/sidebar/browser/sidebar_service_unittest.cc`
+
+Use Brave's test wrapper from `src/brave` (`pnpm run test -- ...`) after
+confirming the exact target name in this checkout. Do not claim a test
+passed unless it was run.
+
+## Format
+
+Brave format helper:
+
+```powershell
+cd D:\workspace\ninjabrowser\src\brave
+pnpm run format
+```
+
+Prefer formatting only the files you changed if a full format would touch
+unrelated Brave/Chromium files.
+
+## Do not
+
+- Delete `src/out/` or caches unless the user explicitly asks.
+- Run `gclient sync` / rebase unless the user asks.
+- Overwrite `brave/build/commands/lib/repositories.ts`.
