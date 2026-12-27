@@ -19,6 +19,7 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/views/controls/button/image_button.h"
+#include "ui/views/controls/focus_ring.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/flex_layout.h"
 
@@ -67,13 +68,20 @@ void BraveMultiContentsViewMiniToolbar::SetStyle(Style style) {
   // A web panel is not a tab the user manages from the strip, so closing it has
   // to go through the panel controller: that animates the panel out and leaves
   // no "recently closed" entry for its pinned tab.
-  close_button_->SetCallback(
-      style_ == Style::kWebPanel
-          ? base::BindRepeating(
-                &BraveMultiContentsViewMiniToolbar::CloseWebPanel,
-                base::Unretained(this))
-          : base::BindRepeating(&MultiContentsViewMiniToolbar::CloseCurrentView,
-                                base::Unretained(this)));
+  if (style_ == Style::kWebPanel) {
+    close_button_->SetCallback(
+        base::BindRepeating(&BraveMultiContentsViewMiniToolbar::CloseWebPanel,
+                            base::Unretained(this)));
+    // Do not draw a circular focus-ring border around the web-panel close
+    // button; the 2px outline already frames the mini toolbar cleanly.
+    close_button_->SetInstallFocusRingOnFocus(false);
+    views::FocusRing::Remove(close_button_);
+    close_button_->SetFocusBehavior(views::View::FocusBehavior::ACCESSIBLE_ONLY);
+  } else {
+    close_button_->SetCallback(
+        base::BindRepeating(&MultiContentsViewMiniToolbar::CloseCurrentView,
+                            base::Unretained(this)));
+  }
 }
 
 void BraveMultiContentsViewMiniToolbar::UpdateContents() {

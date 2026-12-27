@@ -29,13 +29,14 @@ item's own container mark.
 
 ## Current next action
 
-Website items open as a resizable overlay web panel with a flush dark-blue
-inner edge, survive close/reopen in the item's stored container, block ads
-the same way as the main tab, stay off the main tab strip, show a sidebar
-audio badge while the panel page is playing sound, and show that item's
-own container icon. Switching the main tab does not change the panel
-container, sidebar focus, or sidebar badges. Phase 2 vertical tabs is
-still todo.
+Website items open as independent, persistent, resizable overlay web panels
+(like MS Edge sidebar): each sidebar item keeps its own live `WebContents`
+in its stored container, switching between sidebar items hides the previous
+panel without unloading it, closing/hiding returns the omnibox to the main
+tab while keeping all opened panels alive, and each sidebar icon shows a
+subtle blue pill while its panel tab is live (plus independent audio and
+container badges, and right-click Mute/Close for any live panel). Phase 2
+vertical tabs is still todo.
 Start the next unfinished phase when asked.
 
 ## Phase 0 — inspect and remember
@@ -95,10 +96,10 @@ Depends on D2.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer above the outline, and keeps an 8px hit target. The page sits flush against the main contents, and the entire web panel perimeter plus its bottom mini address bar share a unified 2px `#0B57D0` blue focus border (`BraveContentsContainerOutline::Style::kWebPanel`). All normal-window focus borders (`kColorBraveSplitViewActiveWebViewBorder`, `kColorLocationBarFocusRing`, `ui::kColorFocusableBorderFocused`) now use `#0B57D0` (2px). Live check on 2026-12-27 with `pnpm start`: dragging the inner edge changed panel `innerWidth` to 476 then 400 while the main tab stayed `innerWidth=1224`; zoom checks confirmed the 2px `#0B57D0` border wraps both the inactive (`127.0.0.1:8767 ×`) and active (`×`) mini toolbar cleanly without clipping. |
+| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer above the outline, and keeps an 8px hit target. The page sits flush against the main contents, and the entire web panel perimeter plus its bottom mini address bar share a unified 2px `#0B57D0` blue focus border (`BraveContentsContainerOutline::Style::kWebPanel`). The web-panel close button (`×`) has its circular `views::FocusRing` removed and uses `FocusBehavior::ACCESSIBLE_ONLY`. All normal-window focus borders (`kColorBraveSplitViewActiveWebViewBorder`, `kColorLocationBarFocusRing`, `ui::kColorFocusableBorderFocused`, `ui::kColorSysStateFocusRing`) now use `#0B57D0` (2px). Live check on 2026-12-27 with `pnpm start`: dragging the inner edge changed panel `innerWidth` to 476 then 400 while the main tab stayed `innerWidth=1224`; zoom checks confirmed the 2px `#0B57D0` border wraps both the inactive (`127.0.0.1:8767 ×`) and active (`×`) mini toolbar cleanly without clipping, and closing via `×` then reopening leaves no focus ring on `×`. |
 | 5.2 | Preserve keyboard focus/navigation with existing helpers | todo |
-| 5.3 | Collapse/hide must not recreate the page | done — UI close/toggle hides the panel and reuses the same `WebContents`. Live check on 2026-12-26: panel session stayed `7` across close/reopen, and panel audio kept running while hidden. |
-| 5.4 | Full close still needs explicit cleanup of the panel tab/`WebContents` | done — UI close hides. `DestroyWebPanel()` / URL replace / item no longer web-panel / pinned-tab close / shutdown still remove the tab and `WebContents`. |
+| 5.3 | Collapse/hide must not recreate the page | done — UI close/toggle hides the active panel and reuses the same `WebContents`. Switching between sidebar website items now also parks the previous panel alive (`KeepPageVisible()`) and opens/reuses the target item's own `PanelEntry` (`std::vector<std::unique_ptr<PanelEntry>> panels_`), so multiple sidebar sites stay open simultaneously like tabs (MS Edge sidebar style). Live check on 2026-12-27 with `pnpm start`: opened Google (`ninjabrowser-panel-1` typed in search box), Social (`account=B`), and Personal (`account=A`) simultaneously; switching back to Google preserved the typed text without reload; all live items showed a blue indicator pill and stayed off the main tab strip. |
+| 5.4 | Full close still needs explicit cleanup of the panel tab/`WebContents` | done — UI `×` / toggle hides and returns `TabStripModel` focus to the main tab if the panel was active. Right-click **Close** (`kItemClosePanel`) / sidebar item removal / URL edit / switching item away from web-panel destroys only that item's panel tab (`DestroyWebPanelForItem()` / `DestroyOrphanedPanels()`). Shutdown (`CloseWebPanelForShutdown()`) detaches all live panel tabs synchronously. Live check on 2026-12-27 with `pnpm start`: right-click **Close** on the background Social panel closed only Social while Google and Personal stayed alive. |
 
 ## Phase 6 — containers
 
@@ -121,7 +122,6 @@ Do this after the UI MVP builds and works.
 
 ## Later, after MVP
 
-- Multiple panel entries
 - Per-profile persistence of ninjabrowser panel settings
 - Extra customization
 - Compact toolbar visibility/layout pass

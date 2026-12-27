@@ -153,7 +153,7 @@ bool SidebarController::IsWebPanelTab(
   // Deliberately not GetWebPanelController(), which would lazily create a
   // controller for a window that never opened a panel.
   return web_panel_controller_ &&
-         web_panel_controller_->panel_contents() == contents;
+         web_panel_controller_->IsPanelContents(contents);
 }
 
 void SidebarController::OnItemPressed(
@@ -330,26 +330,39 @@ void SidebarController::LoadAtTab(const GURL& url,
   }
 }
 
+void SidebarController::OnWillRemoveItem(const SidebarItem& item,
+                                         size_t index) {
+  if (web_panel_controller_ && web_panel_controller_->HasPanelForItem(item)) {
+    web_panel_controller_->DestroyWebPanelForItem(item);
+  }
+}
+
 void SidebarController::OnItemUpdated(const SidebarItem& item,
                                       const SidebarItemUpdate& update) {
   if (update.panel_type_updated && web_panel_controller_ &&
-      web_panel_controller_->HasPanelTab() &&
-      web_panel_controller_->panel_item().url == item.url &&
-      web_panel_controller_->panel_item().container_id == item.container_id &&
-      !item.is_web_panel_type()) {
+      !item.is_web_panel_type() &&
+      web_panel_controller_->HasPanelForItem(item)) {
     // The panel item just switched away from web-panel type. Hide is not
     // enough here: the live panel tab would otherwise stay around for an item
     // that no longer opens in the panel.
-    web_panel_controller_->DestroyWebPanel();
-    sidebar_model_->SetActiveIndex(std::nullopt);
+    const bool was_active = sidebar_model_->active_index() == update.index;
+    web_panel_controller_->DestroyWebPanelForItem(item);
+    if (was_active) {
+      sidebar_model_->SetActiveIndex(std::nullopt);
+    }
+  }
+
+  if (update.url_updated && web_panel_controller_ &&
+      web_panel_controller_->HasPanelTab()) {
+    web_panel_controller_->DestroyOrphanedPanels(
+        sidebar_model_->GetAllSidebarItems());
   }
 
   if (update.use_mobile_user_agent_updated && web_panel_controller_ &&
-      web_panel_controller_->HasOpenPanel() &&
-      sidebar_model_->active_index() == update.index) {
-    // The open web panel's user-agent choice just changed. Unlike the
-    // panel_type_updated case in this function, the panel stays open - it
-    // just needs to reload under the new user agent.
+      web_panel_controller_->HasPanelForItem(item)) {
+    // The web panel's user-agent choice just changed. Reload its existing
+    // WebContents under the new user agent while leaving other live panels
+    // untouched.
     web_panel_controller_->ReapplyUserAgent(item);
   }
 }

@@ -168,20 +168,27 @@ Open path:
    auto-discard, and keeps the extension view type as tab contents.
 8. The URL is loaded with `NavigationController::LoadURLWithParams()`.
 
-Hide / reopen path:
+Hide / switch / reopen path (multi-instance):
 
-- UI close, item toggle, and side-panel swap call `CloseWebPanel()`. That
-  hides the panel and moves the controller to `kHidden`. The pinned tab and
-  `WebContents` stay in the strip.
-- While hidden, `WebContents::KeepPageVisible()` is held so media and
-  timers keep running. Auto-discard stays off.
-- Reopening the same item calls `ShowHiddenPanel()` and reuses that live
-  page. In-page session state is not reloaded, unless the live panel
-  page's container no longer matches the item's stored `container_id`.
-- Opening a different item, the same item after its URL changed, or the
-  same item after its stored container changed, calls
-  `CloseWebPanelImmediately()` and then `OpenWebPanel()`.
-- Switching the active main tab does not reload or recreate the panel,
+- `SidebarWebPanelController` maintains one `PanelEntry` per opened
+  `(url, container_id)` sidebar item (`panels_`), each with its own pinned
+  hidden tab (`WebPanelMarker`), `WebContentsObserver` audio tracking, and
+  `WebContents::KeepPageVisible()` keep-alive handle.
+- UI `×`, clicking the active sidebar item, and side-panel swap call
+  `CloseWebPanel()`, hiding the displayed panel while keeping all opened
+  panel tabs alive in the background (and activating the displayed main tab
+  if the hidden panel was active in `TabStripModel`).
+- Clicking another sidebar website item parks the currently displayed panel
+  alive in the background (`KeepAlive()` before detaching from `WebView`)
+  and shows the target item's existing `PanelEntry` or creates a new one if
+  cold — without destroying or reloading the previous site. If the previous
+  panel was the active tab in `TabStripModel`, the newly shown panel is
+  activated in `TabStripModel` so the omnibox updates immediately.
+- Each sidebar item with a live panel shows a subtle `#0B57D0` pill on its
+  trailing edge (short pill in background, taller pill when displayed) and
+  exposes per-item Mute/Unmute and **Close** (`DestroyWebPanelForItem()`) in
+  its right-click context menu.
+- Switching the active main tab does not reload or recreate any panel,
   and does not restore per-tab focus onto sidebar buttons
   (`SidebarButtonView` uses `FocusBehavior::ACCESSIBLE_ONLY` and
   `BraveBrowserView::OnActiveTabChanged()` clears any sidebar view from
@@ -189,22 +196,25 @@ Hide / reopen path:
 
 Destroy path:
 
-- `DestroyWebPanel()` / `CloseWebPanelImmediately()` close the panel tab
-  with `chrome::CloseWebContents`.
-- Switching a live panel item away from web-panel type also destroys it.
-- The pinned panel tab stays in the model, but the strip hides it, so the
-  user does not close the panel from a visible pinned tab. Destroying the
-  panel tab still clears panel state.
-- Shutdown uses `CloseWebPanelForShutdown()`, which detaches synchronously
-  and skips unload handlers. A hidden panel is still removed there.
-- `HasOpenPanel()` is true only while the panel UI is open. `HasPanelTab()`
-  stays true while the hidden keep-alive tab remains.
-  `IsWebPanelOnScreen()` is true only while the panel occupies side-panel
-  space, so a hidden panel does not block side-panel open animation.
-- `WebPanelMarker` and `SidebarController::IsWebPanelTab()` stay attached
-  while the page is hidden, so session restore and shared pinned-tab
-  tracking still skip that tab.
-- Mid-close re-click of the same URL can reverse the close animation and
+- `DestroyWebPanelForItem()` closes only that item's panel tab (used by
+  right-click **Close**, `OnWillRemoveItem()`, and switching an item away
+  from web-panel type). `DestroyOrphanedPanels()` cleans up panels after a
+  sidebar item's URL is edited. `DestroyWebPanel()` closes all live panels.
+- `IsWebPanelOnlyTab()` checks that every tab in `TabStripModel` is a web
+  panel tab, and `BraveTabStripModel::DetermineNewSelectedIndexExcluding()`
+  excludes all `WebPanelMarker` tabs so closing a main tab never exposes a
+  hidden background panel in the main pane.
+- Shutdown uses `CloseWebPanelForShutdown()`, which detaches and deletes
+  every live panel tab in `panels_` synchronously and skips unload handlers.
+- `HasOpenPanel()` is true only while a panel UI is open. `HasPanelTab()`
+  stays true while any live panel tab remains. `HasPanelForItem(item)`
+  checks whether a specific sidebar item has a live panel.
+  `IsWebPanelOnScreen()` is true only while a panel occupies side-panel
+  space, so hidden panels do not block side-panel open animation.
+- `WebPanelMarker` and `SidebarController::IsWebPanelTab()` (`IsPanelContents()`)
+  cover every live panel tab, so session restore and shared pinned-tab
+  tracking skip all of them.
+- Mid-close re-click of the same item can reverse the close animation and
   keep the existing tab.
 
 Shields / ad blocking:
@@ -279,9 +289,13 @@ strokes both the notched web-panel ring and the outer right/bottom edges
 around the mini toolbar with a unified 2px `#0B57D0` blue border, and
 `BraveMultiContentsViewMiniToolbar::UpdateState()` reserves the 2px
 stroke in its trailing/bottom margins so text and the close icon stay
-clear of the border. All normal-window focus borders
+clear of the border. In `Style::kWebPanel`, the close button (`×`)
+removes `views::FocusRing` (`SetInstallFocusRingOnFocus(false)` +
+`FocusRing::Remove()`) and uses `FocusBehavior::ACCESSIBLE_ONLY` so no
+circular focus border appears around `×`. All normal-window focus borders
 (`kColorBraveSplitViewActiveWebViewBorder`, `kColorLocationBarFocusRing`,
-and `ui::kColorFocusableBorderFocused`) use `#0B57D0` (2px). Back /
+`ui::kColorFocusableBorderFocused`, and `ui::kColorSysStateFocusRing`)
+use `#0B57D0` (2px). Back /
 forward / reload are **not** on the panel toolbar. "Open in tab" is a
 sidebar item context-menu action, not a panel toolbar button.
 
@@ -374,6 +388,6 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 4. Phase 5.2 focus helpers are still the existing Brave implementation and
    have not had a dedicated ninjabrowser pass.
 5. The latest rebuild used `pnpm run build` on 2026-12-27
-   (`chrome.dll` mtime 13:48). `unit_tests.exe` and
+   (`chrome.dll` mtime 14:17). `unit_tests.exe` and
    `brave_browser_tests.exe` were still absent, so the updated browser
    tests were not run.

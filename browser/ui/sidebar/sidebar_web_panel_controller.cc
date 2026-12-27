@@ -5,14 +5,19 @@
 
 #include "brave/browser/ui/sidebar/sidebar_web_panel_controller.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "base/callback_list.h"
+#include "base/check.h"
 #include "base/check_op.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/task/sequenced_task_runner.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/brave_tab_strip_model.h"
@@ -35,6 +40,7 @@
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
 #include "extensions/buildflags/buildflags.h"
 #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
 
@@ -79,7 +85,90 @@ blink::UserAgentOverride BuildMobileUserAgentOverride() {
   return ua_override;
 }
 
+bool ItemsMatchPanelIdentity(const SidebarItem& a, const SidebarItem& b) {
+  return a.url == b.url && a.container_id == b.container_id;
+}
+
 }  // namespace
+
+struct SidebarWebPanelController::PanelEntry
+    : public content::WebContentsObserver {
+  PanelEntry(SidebarWebPanelController& owner,
+             const SidebarItem& item,
+             content::WebContents* contents)
+      : owner_(owner), item(item), contents(contents) {}
+
+  ~PanelEntry() override {
+    ReleaseKeepAlive();
+    StopObservingAudio();
+  }
+
+  void StartObservingAudio() {
+    if (!contents) {
+      return;
+    }
+
+    Observe(contents);
+    recently_audible_subscription = {};
+    if (auto* helper = RecentlyAudibleHelper::FromWebContents(contents)) {
+      recently_audible_subscription =
+          helper->RegisterRecentlyAudibleChangedCallback(base::BindRepeating(
+              &PanelEntry::OnRecentlyAudibleChanged, base::Unretained(this)));
+    }
+  }
+
+  void StopObservingAudio() {
+    recently_audible_subscription = {};
+    Observe(nullptr);
+  }
+
+  void KeepAlive() {
+    if (!contents || keep_page_visible) {
+      return;
+    }
+    keep_page_visible = contents->KeepPageVisible();
+  }
+
+  void ReleaseKeepAlive() { keep_page_visible.RunAndReset(); }
+
+  bool IsMuted() const { return contents && contents->IsAudioMuted(); }
+
+  bool IsRecentlyAudible() const {
+    if (!contents) {
+      return false;
+    }
+
+    if (auto* helper = RecentlyAudibleHelper::FromWebContents(contents)) {
+      return helper->WasRecentlyAudible();
+    }
+
+    return contents->IsCurrentlyAudible();
+  }
+
+  // content::WebContentsObserver:
+  void OnAudioStateChanged(bool audible) override {
+    if (contents && RecentlyAudibleHelper::FromWebContents(contents)) {
+      return;
+    }
+    owner_->NotifyPanelStateChanged();
+  }
+
+  void DidUpdateAudioMutingState(bool muted) override {
+    owner_->NotifyPanelStateChanged();
+  }
+
+  void OnRecentlyAudibleChanged(bool was_recently_audible) {
+    owner_->NotifyPanelStateChanged();
+  }
+
+  raw_ref<SidebarWebPanelController> owner_;
+  SidebarItem item;
+  raw_ptr<content::WebContents> contents = nullptr;
+  // Held while this panel is off screen so the renderer keeps media playing
+  // and timers unthrottled, just like an active background tab.
+  base::ScopedClosureRunner keep_page_visible;
+  base::CallbackListSubscription recently_audible_subscription;
+};
 
 SidebarWebPanelController::SidebarWebPanelController(
     BrowserView& browser_view,
@@ -91,62 +180,140 @@ SidebarWebPanelController::SidebarWebPanelController(
 }
 
 SidebarWebPanelController::~SidebarWebPanelController() {
-  // When browser closes while panel is open, tab strip model will be cleared
-  // and panel_contents_ is also will be cleared out from
-  // SidebarWebPanelController::OnTabRemoved()
-  CHECK(!panel_contents_);
+  // When the browser closes while panels are alive, TabStripModel clears all
+  // tabs and OnTabWillBeRemoved() removes every PanelEntry first.
+  CHECK(panels_.empty());
 }
 
 void SidebarWebPanelController::ToggleWebPanel(const SidebarItem& item,
                                                bool suppress_animations) {
-  const bool same_item = panel_contents_ && panel_item_.url == item.url &&
-                         panel_item_.container_id == item.container_id;
+  PanelEntry* existing = FindPanelByItem(item);
 
   // Pressing the item again mid-close reverses the animation in place: the tab
   // is still there, so there is nothing to recreate.
-  if (state_ == State::kClosing && same_item) {
+  if (state_ == State::kClosing && active_panel_ && active_panel_ == existing) {
     state_ = State::kOpen;
     GetMultiContentsView()->CancelWebPanelCloseAnimation();
-    web_panel_state_changed_.Run();
+    NotifyPanelStateChanged();
     return;
   }
 
-  if (state_ == State::kOpen && same_item) {
+  // Clicking the currently open item hides it while keeping it alive.
+  if (state_ == State::kOpen && active_panel_ && active_panel_ == existing) {
     CloseWebPanel(suppress_animations);
     return;
   }
 
-  // Reopening the same item reuses the live page instead of loading it again,
-  // unless the stored container no longer matches the live panel page.
-  if (state_ == State::kHidden && same_item) {
-    if (!PanelMatchesItemContainer(item)) {
-      CloseWebPanelImmediately();
-      OpenWebPanel(item, /*animate=*/!suppress_animations);
-      return;
+  const bool had_panel_on_screen = IsWebPanelOnScreen();
+  bool previous_panel_was_active_tab = false;
+
+  // Park any currently displayed (or closing) panel in the background without
+  // destroying its WebContents. Hold KeepPageVisible() before swapping the
+  // WebView so media/timers never pause on detach.
+  if (active_panel_) {
+    auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
+    previous_panel_was_active_tab =
+        tab_strip_model->GetActiveWebContents() == active_panel_->contents;
+    if (state_ == State::kClosing) {
+      GetMultiContentsView()->ResetWebPanelAnimation();
     }
-    ShowHiddenPanel(item, /*animate=*/!suppress_animations);
+    active_panel_->KeepAlive();
+    last_active_panel_ = active_panel_;
+    active_panel_ = nullptr;
+    state_ = State::kClosed;
+  }
+
+  if (existing && !PanelMatchesItemContainer(*existing, item)) {
+    DestroyPanelEntry(existing);
+    existing = FindPanelByItem(item);
+    if (existing) {
+      existing = nullptr;
+    }
+  }
+
+  const bool animate = !had_panel_on_screen && !suppress_animations;
+  if (existing) {
+    ShowExistingPanel(*existing, item, animate, previous_panel_was_active_tab);
     return;
   }
 
-  // Either a cold open, or one panel replacing another - including when the
-  // item is the same but its url changed. Only a cold open that isn't taking
-  // over the side panel's space animates; in every other case the strip is
-  // already the width it will end up at.
-  const bool had_panel_on_screen = IsWebPanelOnScreen();
-  CloseWebPanelImmediately();
-  OpenWebPanel(item, /*animate=*/!had_panel_on_screen && !suppress_animations);
+  OpenWebPanel(item, animate, /*show=*/true, previous_panel_was_active_tab);
 }
 
 bool SidebarWebPanelController::HasOpenPanel() const {
-  return HasPanelTab() && panel_item_.IsValidItem() && state_ == State::kOpen;
+  return active_panel_ && active_panel_->item.IsValidItem() &&
+         state_ == State::kOpen;
 }
 
 bool SidebarWebPanelController::HasPanelTab() const {
-  return !!panel_contents_;
+  return !panels_.empty();
+}
+
+bool SidebarWebPanelController::HasPanelForItem(const SidebarItem& item) const {
+  return FindPanelByItem(item) != nullptr;
+}
+
+bool SidebarWebPanelController::IsPanelContents(
+    const content::WebContents* contents) const {
+  return contents && FindPanelByContents(contents) != nullptr;
 }
 
 bool SidebarWebPanelController::IsWebPanelOnScreen() const {
-  return HasPanelTab() && (state_ == State::kOpen || state_ == State::kClosing);
+  return active_panel_ &&
+         (state_ == State::kOpen || state_ == State::kClosing);
+}
+
+const SidebarItem& SidebarWebPanelController::panel_item() const {
+  const PanelEntry* entry = CurrentPanelEntry();
+  return entry ? entry->item : empty_item_;
+}
+
+const content::WebContents* SidebarWebPanelController::panel_contents() const {
+  const PanelEntry* entry = CurrentPanelEntry();
+  return entry ? entry->contents.get() : nullptr;
+}
+
+SidebarWebPanelController::PanelEntry*
+SidebarWebPanelController::CurrentPanelEntry() {
+  return active_panel_ ? active_panel_.get() : last_active_panel_.get();
+}
+
+const SidebarWebPanelController::PanelEntry*
+SidebarWebPanelController::CurrentPanelEntry() const {
+  return active_panel_ ? active_panel_.get() : last_active_panel_.get();
+}
+
+SidebarWebPanelController::PanelEntry*
+SidebarWebPanelController::FindPanelByItem(const SidebarItem& item) {
+  return const_cast<PanelEntry*>(
+      std::as_const(*this).FindPanelByItem(item));
+}
+
+const SidebarWebPanelController::PanelEntry*
+SidebarWebPanelController::FindPanelByItem(const SidebarItem& item) const {
+  const auto it = std::ranges::find_if(panels_, [&item](const auto& entry) {
+    return ItemsMatchPanelIdentity(entry->item, item);
+  });
+  return it != panels_.end() ? it->get() : nullptr;
+}
+
+SidebarWebPanelController::PanelEntry*
+SidebarWebPanelController::FindPanelByContents(
+    const content::WebContents* contents) {
+  return const_cast<PanelEntry*>(
+      std::as_const(*this).FindPanelByContents(contents));
+}
+
+const SidebarWebPanelController::PanelEntry*
+SidebarWebPanelController::FindPanelByContents(
+    const content::WebContents* contents) const {
+  if (!contents) {
+    return nullptr;
+  }
+  const auto it = std::ranges::find_if(panels_, [contents](const auto& entry) {
+    return entry->contents == contents;
+  });
+  return it != panels_.end() ? it->get() : nullptr;
 }
 
 std::unique_ptr<content::WebContents>
@@ -173,14 +340,15 @@ SidebarWebPanelController::CreatePanelWebContents(const SidebarItem& item) {
 }
 
 bool SidebarWebPanelController::PanelMatchesItemContainer(
+    const PanelEntry& entry,
     const SidebarItem& item) const {
 #if BUILDFLAG(ENABLE_CONTAINERS)
   if (!base::FeatureList::IsEnabled(containers::features::kContainers) ||
-      !panel_contents_) {
+      !entry.contents) {
     return true;
   }
 
-  return containers::GetContainerIdForWebContents(panel_contents_) ==
+  return containers::GetContainerIdForWebContents(entry.contents) ==
          item.container_id;
 #else
   return true;
@@ -189,7 +357,8 @@ bool SidebarWebPanelController::PanelMatchesItemContainer(
 
 void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
                                              bool animate,
-                                             bool show) {
+                                             bool show,
+                                             bool activate_in_tab_strip) {
   NavigateParams nav_params(browser_view_->browser(), item.url,
                             ui::PAGE_TRANSITION_TYPED);
   nav_params.disposition = ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
@@ -228,96 +397,111 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
 
   // Navigate(&nav_params) has several early-return paths that leave
   // nav_params.navigated_or_inserted_contents as nullptr.
-  if (!nav_params.navigated_or_inserted_contents.get()) {
+  content::WebContents* inserted_contents =
+      nav_params.navigated_or_inserted_contents.get();
+  if (!inserted_contents) {
     return;
   }
 
-  panel_contents_ = nav_params.navigated_or_inserted_contents.get();
-  panel_item_ = item;
-  state_ = show ? State::kOpen : State::kHidden;
-  StartObservingPanelAudio();
+  auto entry = std::make_unique<PanelEntry>(*this, item, inserted_contents);
+  PanelEntry* entry_ptr = entry.get();
+  panels_.push_back(std::move(entry));
+  entry_ptr->StartObservingAudio();
+
   if (show) {
-    GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
+    active_panel_ = entry_ptr;
+    last_active_panel_ = entry_ptr;
+    state_ = State::kOpen;
+    GetMultiContentsView()->SetWebPanelContents(entry_ptr->contents, animate);
   }
-  PreparePanelContentsForDisplay();
+  PreparePanelContentsForDisplay(entry_ptr->contents);
 
   // Navigate() skips loading `url` when `contents_to_insert` is set, so start
   // the load here. It has to happen after Navigate() inserted the contents: a
   // chrome:// url creates its WebUI controller synchronously from this call,
   // and that controller expects a fully set up tab (TabFeatures, autofill
   // client, WebUI embedding context) which only the insertion provides.
-  panel_contents_->GetController().LoadURLWithParams(load_url_params);
+  entry_ptr->contents->GetController().LoadURLWithParams(load_url_params);
   if (!show) {
-    KeepHiddenPanelAlive();
+    entry_ptr->KeepAlive();
+  } else if (activate_in_tab_strip) {
+    ActivatePanelInTabStrip(entry_ptr->contents);
   }
-  web_panel_state_changed_.Run();
+  NotifyPanelStateChanged();
 }
 
-void SidebarWebPanelController::ShowHiddenPanel(const SidebarItem& item,
-                                                bool animate) {
-  CHECK(panel_contents_);
-  CHECK_EQ(state_, State::kHidden);
+void SidebarWebPanelController::ShowExistingPanel(PanelEntry& entry,
+                                                  const SidebarItem& item,
+                                                  bool animate,
+                                                  bool activate_in_tab_strip) {
+  CHECK(entry.contents);
 
-  ReleaseHiddenPanelKeepAlive();
   const bool user_agent_changed =
-      panel_item_.use_mobile_user_agent != item.use_mobile_user_agent;
-  panel_item_ = item;
+      entry.item.use_mobile_user_agent != item.use_mobile_user_agent;
+  entry.item = item;
+  active_panel_ = &entry;
+  last_active_panel_ = &entry;
   state_ = State::kOpen;
-  GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
-  PreparePanelContentsForDisplay();
+
+  GetMultiContentsView()->SetWebPanelContents(entry.contents, animate);
+  PreparePanelContentsForDisplay(entry.contents);
+  // Release KeepPageVisible() only after the WebView has attached and shown
+  // the page so visibility never drops for a frame.
+  entry.ReleaseKeepAlive();
+
+  if (activate_in_tab_strip) {
+    ActivatePanelInTabStrip(entry.contents);
+  }
   if (user_agent_changed) {
     ReapplyUserAgent(item);
   }
-  web_panel_state_changed_.Run();
+  NotifyPanelStateChanged();
 }
 
-void SidebarWebPanelController::PreparePanelContentsForDisplay() {
-  CHECK(panel_contents_);
+void SidebarWebPanelController::PreparePanelContentsForDisplay(
+    content::WebContents* contents) {
+  CHECK(contents);
 
   // The panel is inserted as a background tab, so Chromium would otherwise
   // leave it hidden. Extensions, hover, and media all need a shown page.
-  panel_contents_->WasShown();
+  contents->WasShown();
 
   if (auto* lifecycle =
           resource_coordinator::TabLifecycleUnitExternal::FromWebContents(
-              panel_contents_)) {
+              contents)) {
     lifecycle->SetAutoDiscardable(false);
   }
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   // Content scripts only run in tab contents. TabFeatures sets this on
   // insertion; keep it explicit so a later navigation still sees a tab.
-  if (extensions::GetViewType(panel_contents_) ==
+  if (extensions::GetViewType(contents) ==
       extensions::mojom::ViewType::kInvalid) {
-    extensions::SetViewType(panel_contents_,
+    extensions::SetViewType(contents,
                             extensions::mojom::ViewType::kTabContents);
   }
 #endif
 }
 
-void SidebarWebPanelController::KeepHiddenPanelAlive() {
-  if (!panel_contents_ || keep_page_visible_) {
-    return;
-  }
-  keep_page_visible_ = panel_contents_->KeepPageVisible();
-}
-
-void SidebarWebPanelController::ReleaseHiddenPanelKeepAlive() {
-  keep_page_visible_.RunAndReset();
-}
-
 void SidebarWebPanelController::ReapplyUserAgent(const SidebarItem& item) {
-  CHECK(panel_contents_);
-  panel_item_ = item;
-
-  content::NavigationController& controller = panel_contents_->GetController();
-  content::NavigationEntry* entry = controller.GetLastCommittedEntry();
+  PanelEntry* entry = FindPanelByItem(item);
   if (!entry) {
+    entry = CurrentPanelEntry();
+  }
+  if (!entry || !entry->contents) {
     return;
   }
 
-  entry->SetIsOverridingUserAgent(item.use_mobile_user_agent);
-  panel_contents_->SetUserAgentOverride(item.use_mobile_user_agent
+  entry->item = item;
+
+  content::NavigationController& controller = entry->contents->GetController();
+  content::NavigationEntry* nav_entry = controller.GetLastCommittedEntry();
+  if (!nav_entry) {
+    return;
+  }
+
+  nav_entry->SetIsOverridingUserAgent(item.use_mobile_user_agent);
+  entry->contents->SetUserAgentOverride(item.use_mobile_user_agent
                                             ? BuildMobileUserAgentOverride()
                                             : blink::UserAgentOverride(),
                                         /*override_in_new_tabs=*/false);
@@ -325,79 +509,61 @@ void SidebarWebPanelController::ReapplyUserAgent(const SidebarItem& item) {
 }
 
 void SidebarWebPanelController::ToggleWebPanelAudioMute() {
-  if (!panel_contents_) {
+  PanelEntry* entry = CurrentPanelEntry();
+  if (!entry || !entry->contents) {
     return;
   }
 
-  SetTabAudioMuted(panel_contents_, !panel_contents_->IsAudioMuted(),
+  SetTabAudioMuted(entry->contents, !entry->contents->IsAudioMuted(),
+                   TabMutedReason::kAudioIndicator, std::string());
+}
+
+void SidebarWebPanelController::ToggleWebPanelAudioMute(
+    const SidebarItem& item) {
+  PanelEntry* entry = FindPanelByItem(item);
+  if (!entry || !entry->contents) {
+    return;
+  }
+
+  SetTabAudioMuted(entry->contents, !entry->contents->IsAudioMuted(),
                    TabMutedReason::kAudioIndicator, std::string());
 }
 
 bool SidebarWebPanelController::IsWebPanelMuted() const {
-  return panel_contents_ && panel_contents_->IsAudioMuted();
+  const PanelEntry* entry = CurrentPanelEntry();
+  return entry && entry->IsMuted();
+}
+
+bool SidebarWebPanelController::IsWebPanelMuted(
+    const SidebarItem& item) const {
+  const PanelEntry* entry = FindPanelByItem(item);
+  return entry && entry->IsMuted();
 }
 
 bool SidebarWebPanelController::IsWebPanelRecentlyAudible() const {
-  if (!panel_contents_) {
-    return false;
-  }
-
-  if (auto* helper = RecentlyAudibleHelper::FromWebContents(panel_contents_)) {
-    return helper->WasRecentlyAudible();
-  }
-
-  return panel_contents_->IsCurrentlyAudible();
+  const PanelEntry* entry = CurrentPanelEntry();
+  return entry && entry->IsRecentlyAudible();
 }
 
-void SidebarWebPanelController::StartObservingPanelAudio() {
-  if (!panel_contents_) {
-    return;
-  }
-
-  Observe(panel_contents_);
-  recently_audible_subscription_ = {};
-  if (auto* helper = RecentlyAudibleHelper::FromWebContents(panel_contents_)) {
-    recently_audible_subscription_ =
-        helper->RegisterRecentlyAudibleChangedCallback(base::BindRepeating(
-            &SidebarWebPanelController::OnPanelRecentlyAudibleChanged,
-            base::Unretained(this)));
-  }
+bool SidebarWebPanelController::IsWebPanelRecentlyAudible(
+    const SidebarItem& item) const {
+  const PanelEntry* entry = FindPanelByItem(item);
+  return entry && entry->IsRecentlyAudible();
 }
 
-void SidebarWebPanelController::StopObservingPanelAudio() {
-  recently_audible_subscription_ = {};
-  Observe(nullptr);
-}
-
-void SidebarWebPanelController::NotifyPanelAudioStateChanged() {
+void SidebarWebPanelController::NotifyPanelStateChanged() {
   web_panel_state_changed_.Run();
-}
-
-void SidebarWebPanelController::OnPanelRecentlyAudibleChanged(
-    bool was_recently_audible) {
-  NotifyPanelAudioStateChanged();
-}
-
-void SidebarWebPanelController::OnAudioStateChanged(bool audible) {
-  // RecentlyAudibleHelper already notifies through
-  // OnPanelRecentlyAudibleChanged() when it is attached to the panel tab.
-  if (RecentlyAudibleHelper::FromWebContents(panel_contents_)) {
-    return;
-  }
-  NotifyPanelAudioStateChanged();
-}
-
-void SidebarWebPanelController::DidUpdateAudioMutingState(bool muted) {
-  NotifyPanelAudioStateChanged();
 }
 
 void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
   if (suppress_animations) {
-    if (!HasOpenPanel() && state_ != State::kClosing) {
+    if (!active_panel_ ||
+        (state_ != State::kOpen && state_ != State::kClosing)) {
       return;
     }
 
     state_ = State::kClosing;
+    active_panel_->KeepAlive();
 
     // The side panel takes this space in the same frame, so the panel has to be
     // off screen before this returns. Finishing the hide can wait.
@@ -422,74 +588,174 @@ void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
                          weak_factory_.GetWeakPtr()))) {
     // The panel is on its way out, so stop presenting it as active while it
     // animates.
-    web_panel_state_changed_.Run();
+    NotifyPanelStateChanged();
     return;
   }
 
   FinishHide();
 }
 
-void SidebarWebPanelController::CloseWebPanelImmediately() {
-  if (!HasPanelTab()) {
+void SidebarWebPanelController::DestroyPanelEntry(PanelEntry* entry) {
+  if (!entry || !entry->contents) {
     return;
   }
 
-  state_ = State::kClosing;
-  GetMultiContentsView()->ResetWebPanelAnimation();
-  GetMultiContentsView()->SetWebPanelContents(nullptr);
-  ReleaseHiddenPanelKeepAlive();
-  chrome::CloseWebContents(browser_view_->browser(), panel_contents_, false);
+  content::WebContents* contents = entry->contents;
+  if (active_panel_ == entry) {
+    state_ = State::kClosing;
+    GetMultiContentsView()->ResetWebPanelAnimation();
+    GetMultiContentsView()->SetWebPanelContents(nullptr);
+    ActivateMainContentsIfPanelWasActive(contents);
+  }
+  entry->ReleaseKeepAlive();
+  chrome::CloseWebContents(browser_view_->browser(), contents, false);
 }
 
 void SidebarWebPanelController::DestroyWebPanel() {
-  CloseWebPanelImmediately();
+  if (panels_.empty()) {
+    return;
+  }
+
+  std::vector<content::WebContents*> to_close;
+  to_close.reserve(panels_.size());
+  for (const auto& entry : panels_) {
+    entry->ReleaseKeepAlive();
+    to_close.push_back(entry->contents);
+  }
+
+  if (active_panel_) {
+    content::WebContents* active_contents = active_panel_->contents;
+    state_ = State::kClosing;
+    GetMultiContentsView()->ResetWebPanelAnimation();
+    GetMultiContentsView()->SetWebPanelContents(nullptr);
+    ActivateMainContentsIfPanelWasActive(active_contents);
+  }
+
+  for (content::WebContents* contents : to_close) {
+    if (FindPanelByContents(contents)) {
+      chrome::CloseWebContents(browser_view_->browser(), contents, false);
+    }
+  }
+}
+
+void SidebarWebPanelController::DestroyWebPanelForItem(
+    const SidebarItem& item) {
+  DestroyPanelEntry(FindPanelByItem(item));
+}
+
+void SidebarWebPanelController::DestroyOrphanedPanels(
+    const std::vector<SidebarItem>& valid_items) {
+  std::vector<content::WebContents*> orphaned;
+  for (const auto& entry : panels_) {
+    const bool still_exists =
+        std::ranges::any_of(valid_items, [&entry](const SidebarItem& item) {
+          return item.is_web_panel_type() &&
+                 ItemsMatchPanelIdentity(entry->item, item);
+        });
+    if (!still_exists) {
+      orphaned.push_back(entry->contents);
+    }
+  }
+
+  for (content::WebContents* contents : orphaned) {
+    DestroyPanelEntry(FindPanelByContents(contents));
+  }
+}
+
+void SidebarWebPanelController::ActivatePanelInTabStrip(
+    content::WebContents* contents) {
+  auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
+  const int index = tab_strip_model->GetIndexOfWebContents(contents);
+  if (index != TabStripModel::kNoTab &&
+      tab_strip_model->active_index() != index) {
+    tab_strip_model->ActivateTabAt(index);
+  }
+}
+
+void SidebarWebPanelController::ActivateMainContentsIfPanelWasActive(
+    content::WebContents* hiding_contents) {
+  auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
+  if (tab_strip_model->GetActiveWebContents() != hiding_contents) {
+    return;
+  }
+
+  content::WebContents* main_contents =
+      GetMultiContentsView()->GetMainContentsView()->web_contents();
+  if (!main_contents) {
+    return;
+  }
+
+  const int main_index = tab_strip_model->GetIndexOfWebContents(main_contents);
+  if (main_index != TabStripModel::kNoTab &&
+      tab_strip_model->active_index() != main_index) {
+    tab_strip_model->ActivateTabAt(main_index);
+  }
 }
 
 void SidebarWebPanelController::FinishHide() {
   // The tab may already be gone - closed from the tab strip, or taken by
   // shutdown, while the animation was still running.
-  if (state_ != State::kClosing || !panel_contents_) {
+  if (state_ != State::kClosing || !active_panel_) {
     return;
   }
 
+  PanelEntry* hiding_entry = active_panel_;
+  content::WebContents* hiding_contents = hiding_entry->contents;
+  hiding_entry->KeepAlive();
+  last_active_panel_ = hiding_entry;
+  active_panel_ = nullptr;
+  state_ = State::kClosed;
+
   GetMultiContentsView()->SetWebPanelContents(nullptr);
-  state_ = State::kHidden;
-  KeepHiddenPanelAlive();
-  web_panel_state_changed_.Run();
+  ActivateMainContentsIfPanelWasActive(hiding_contents);
+  NotifyPanelStateChanged();
 }
 
 void SidebarWebPanelController::CloseWebPanelForShutdown() {
-  // Deliberately HasPanelTab(), not HasOpenPanel(): a hidden or animating
-  // panel still has its tab in the strip, and leaving it there would both
-  // restore it next launch and trip the destructor's CHECK.
-  if (!HasPanelTab()) {
-    return;
-  }
-
-  ReleaseHiddenPanelKeepAlive();
-
-  // chrome::CloseWebContents() hands the tab to the renderer whenever any frame
-  // of the panel page has a beforeunload, unload, pagehide or visibilitychange
-  // handler - most of the web - because TabStripModel::CloseWebContentses()
-  // then skips the detach and waits for the reply. The tab would still be in
-  // the strip while the caller snapshots the session on its next statement.
-  // Detaching skips those handlers and removes the tab synchronously, which is
-  // safe here because the shutdown paths have already run beforeunload for
-  // every tab and the close can no longer be cancelled.
+  // Deliberately remove every panel tab in `panels_`, not just the visible
+  // panel: hidden panels still live in the strip, and leaving them there would
+  // both restore them next launch and trip the destructor's CHECK.
   auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
-  const int index = tab_strip_model->GetIndexOfWebContents(panel_contents_);
-  CHECK_NE(index, TabStripModel::kNoTab);
-  tab_strip_model->DetachAndDeleteWebContentsAt(index);
+  while (!panels_.empty()) {
+    PanelEntry* entry = panels_.back().get();
+    entry->ReleaseKeepAlive();
+
+    // chrome::CloseWebContents() hands the tab to the renderer whenever any
+    // frame of the panel page has a beforeunload, unload, pagehide or
+    // visibilitychange handler - most of the web - because
+    // TabStripModel::CloseWebContentses() then skips the detach and waits for
+    // the reply. The tab would still be in the strip while the caller snapshots
+    // the session on its next statement. Detaching skips those handlers and
+    // removes the tab synchronously, which is safe here because the shutdown
+    // paths have already run beforeunload for every tab and the close can no
+    // longer be cancelled.
+    const int index = tab_strip_model->GetIndexOfWebContents(entry->contents);
+    CHECK_NE(index, TabStripModel::kNoTab);
+    tab_strip_model->DetachAndDeleteWebContentsAt(index);
+  }
 }
 
-void SidebarWebPanelController::ClearPanelState() {
-  state_ = State::kClosed;
-  ReleaseHiddenPanelKeepAlive();
-  StopObservingPanelAudio();
-  GetMultiContentsView()->SetWebPanelContents(nullptr);
-  panel_contents_ = nullptr;
-  panel_item_ = sidebar::SidebarItem();
-  web_panel_state_changed_.Run();
+void SidebarWebPanelController::RemovePanelEntry(PanelEntry* entry) {
+  const bool was_active = (active_panel_ == entry);
+  if (was_active) {
+    active_panel_ = nullptr;
+    state_ = State::kClosed;
+    GetMultiContentsView()->SetWebPanelContents(nullptr);
+  }
+  if (last_active_panel_ == entry) {
+    last_active_panel_ = nullptr;
+  }
+
+  const auto it = std::ranges::find_if(
+      panels_, [entry](const auto& item) { return item.get() == entry; });
+  CHECK(it != panels_.end());
+  panels_.erase(it);
+
+  if (!last_active_panel_ && !panels_.empty()) {
+    last_active_panel_ = panels_.back().get();
+  }
+
+  NotifyPanelStateChanged();
 }
 
 BraveMultiContentsView* SidebarWebPanelController::GetMultiContentsView() {
@@ -504,24 +770,25 @@ const BraveMultiContentsView* SidebarWebPanelController::GetMultiContentsView()
 }
 
 void SidebarWebPanelController::OnTabWillBeRemoved(tabs::TabHandle tab_handle) {
-  if (!HasPanelTab()) {
+  if (panels_.empty()) {
     return;
   }
 
   tabs::TabInterface* tab = tab_handle.Get();
   CHECK(tab);
-  if (panel_contents_ == tab->GetContents()) {
-    ClearPanelState();
+  if (PanelEntry* panel_entry = FindPanelByContents(tab->GetContents())) {
+    RemovePanelEntry(panel_entry);
     return;
   }
 
-  // If the panel's tab isn't active, OnActiveTabChanged() already refreshes
-  // the main pane when needed.
-  // OnActveTabChanged() won't be called while the panel tab is active.
-  // And it results in main pane blank so we need to set web contents
-  // in OnTabRemoved() manually.
+  // If no panel tab is active, OnActiveTabChanged() already refreshes the main
+  // pane when needed. OnActiveTabChanged() won't be called while a panel tab is
+  // active, which would leave the main pane blank, so replace main_view's web
+  // contents manually here.
   auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
-  if (tab_strip_model->GetActiveWebContents() != panel_contents_) {
+  content::WebContents* active_contents =
+      tab_strip_model->GetActiveWebContents();
+  if (!IsPanelContents(active_contents)) {
     return;
   }
 
@@ -548,7 +815,7 @@ void SidebarWebPanelController::OnTabWillBeRemoved(tabs::TabHandle tab_handle) {
 
   std::optional<int> new_index =
       static_cast<BraveTabStripModel*>(tab_strip_model)
-          ->DetermineNewSelectedIndexExcluding(tab, panel_contents_);
+          ->DetermineNewSelectedIndexExcluding(tab, active_contents);
   content::WebContents* replacement = nullptr;
   if (new_index.has_value()) {
     // DetermineNewSelectedIndex() returns an index valid once |tab| has

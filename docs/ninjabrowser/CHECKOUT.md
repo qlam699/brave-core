@@ -21,7 +21,7 @@ Source Control ignore config was added later the same day.
 | gclient | Chromium `src` + `src/brave`, `target_os = ["windows"]` |
 | Build dir | `src/out/Component` |
 | Build type | component, `is_debug=false`, `is_official_build=false`, `brave_channel="development"`, `target_cpu="x64"`, `target_os="win"` |
-| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 13:48 after framing the web-panel mini toolbar and unifying focus borders to 2px `#0B57D0` blue. |
+| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 14:17 after upgrading web panels to independent multi-instance live tabs (MS Edge sidebar style). |
 | Toolchain | `gn` / `ninja` / `autoninja` live in `src/third_party/depot_tools` |
 
 ## Git / dirty state

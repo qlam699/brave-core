@@ -32,6 +32,7 @@ class SidebarItemView : public SidebarButtonView {
   SidebarItemView operator=(const SidebarItemView&) = delete;
 
   void SetActiveState(bool active);
+  void SetHasLivePanel(bool has_live_panel);
   void SetAudioIndicator(AudioIndicator indicator);
   // Empty `icon` hides the badge. Used for web-panel items so the sidebar
   // shows the container captured when that item was added.
@@ -57,6 +58,7 @@ class SidebarItemView : public SidebarButtonView {
   void LayoutContainerIcon();
 
   bool active_ = false;
+  bool has_live_panel_ = false;
   bool draw_horizontal_border_ = false;
   bool draw_horizontal_border_top_ = false;
   AudioIndicator audio_indicator_ = AudioIndicator::kNone;

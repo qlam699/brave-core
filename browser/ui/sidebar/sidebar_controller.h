@@ -122,6 +122,7 @@ class SidebarController : public SidebarService::Observer,
   SidebarService* GetSidebarService();
 
   // SidebarService::Observer overrides:
+  void OnWillRemoveItem(const SidebarItem& item, size_t index) override;
   void OnItemUpdated(const SidebarItem& item,
                      const SidebarItemUpdate& update) override;
   void OnShowSidebarOptionChanged(

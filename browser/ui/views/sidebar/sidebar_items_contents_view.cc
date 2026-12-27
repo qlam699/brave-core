@@ -42,6 +42,7 @@
 #include "brave/components/sidebar/browser/pref_names.h"
 #include "brave/components/sidebar/browser/sidebar_item.h"
 #include "brave/components/sidebar/browser/sidebar_service.h"
+#include "brave/components/vector_icons/vector_icons.h"
 #include "brave/grit/brave_generated_resources.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/profiles/profile.h"
@@ -50,6 +51,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/views/event_utils.h"
+#include "chrome/grit/generated_resources.h"
 #include "components/prefs/pref_service.h"
 #include "ui/base/default_style.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -183,27 +185,23 @@ void SidebarItemsContentsView::UpdateAudioIndicators() {
     return;
   }
 
-  std::optional<size_t> audible_index;
-  bool muted = false;
+  sidebar::SidebarWebPanelController* web_panel_controller = nullptr;
   if (sidebar::IsWebPanelFeatureEnabled()) {
     auto* sidebar_controller = sidebar::SidebarController::From(browser_);
-    auto* web_panel_controller =
+    web_panel_controller =
         sidebar_controller ? sidebar_controller->GetCreatedWebPanelController()
                            : nullptr;
-    if (web_panel_controller && web_panel_controller->HasPanelTab() &&
-        web_panel_controller->IsWebPanelRecentlyAudible()) {
-      audible_index =
-          sidebar_model_->GetIndexOf(web_panel_controller->panel_item());
-      muted = web_panel_controller->IsWebPanelMuted();
-    }
   }
 
   for (size_t item_index = 0; item_index < items.size(); ++item_index) {
     SidebarItemView::AudioIndicator indicator =
         SidebarItemView::AudioIndicator::kNone;
-    if (audible_index && *audible_index == item_index) {
-      indicator = muted ? SidebarItemView::AudioIndicator::kMuted
-                        : SidebarItemView::AudioIndicator::kPlaying;
+    const auto& item = items[item_index];
+    if (web_panel_controller && item.is_web_panel_type() &&
+        web_panel_controller->IsWebPanelRecentlyAudible(item)) {
+      indicator = web_panel_controller->IsWebPanelMuted(item)
+                      ? SidebarItemView::AudioIndicator::kMuted
+                      : SidebarItemView::AudioIndicator::kPlaying;
     }
     GetItemViewAt(item_index)->SetAudioIndicator(indicator);
   }
@@ -250,10 +248,23 @@ void SidebarItemsContentsView::UpdateAllItemsViewState() {
   UpdateAudioIndicators();
   UpdateContainerIcons();
 
+  sidebar::SidebarWebPanelController* web_panel_controller = nullptr;
+  if (sidebar::IsWebPanelFeatureEnabled()) {
+    auto* sidebar_controller = sidebar::SidebarController::From(browser_);
+    web_panel_controller =
+        sidebar_controller ? sidebar_controller->GetCreatedWebPanelController()
+                           : nullptr;
+  }
+
   auto active_index = sidebar_model_->active_index();
   const size_t items_num = items.size();
   for (size_t item_index = 0; item_index < items_num; ++item_index) {
     const auto item = items[item_index];
+    const bool has_live_panel =
+        web_panel_controller && item.is_web_panel_type() &&
+        web_panel_controller->HasPanelForItem(item);
+    GetItemViewAt(item_index)->SetHasLivePanel(has_live_panel);
+
 #if BUILDFLAG(ENABLE_BRAVE_TALK)
     // If browser window has tab that loads brave talk, brave talk item icon
     // will use colored one for normal state also.
@@ -325,11 +336,12 @@ void SidebarItemsContentsView::ShowContextMenuForViewImpl(
 
     auto* web_panel_controller =
         sidebar::SidebarController::From(browser_)->GetWebPanelController();
-    const bool item_has_open_panel = index &&
-                                     web_panel_controller->HasOpenPanel() &&
-                                     *index == sidebar_model_->active_index();
-    if (item_has_open_panel) {
-      const bool currently_muted = web_panel_controller->IsWebPanelMuted();
+    const bool item_has_live_panel =
+        index && *index < items.size() && items[*index].is_web_panel_type() &&
+        web_panel_controller->HasPanelForItem(items[*index]);
+    if (item_has_live_panel) {
+      const bool currently_muted =
+          web_panel_controller->IsWebPanelMuted(items[*index]);
       context_menu_model_->AddItemWithIcon(
           kItemToggleMuteTab,
           l10n_util::GetPluralStringFUTF16(currently_muted
@@ -339,6 +351,10 @@ void SidebarItemsContentsView::ShowContextMenuForViewImpl(
           ui::ImageModel::FromVectorIcon(
               currently_muted ? kLeoVolumeOnIcon : kLeoVolumeOffIcon,
               icon_color, 14));
+      context_menu_model_->AddItemWithIcon(
+          kItemClosePanel,
+          l10n_util::GetStringUTF16(IDS_TAB_CXMENU_CLOSETAB),
+          ui::ImageModel::FromVectorIcon(kLeoCloseIcon, icon_color, 14));
     }
   }
 
@@ -401,9 +417,18 @@ void SidebarItemsContentsView::ExecuteCommand(int command_id, int event_flags) {
   }
 
   if (command_id == kItemToggleMuteTab) {
+    const auto& items = sidebar_model_->GetAllSidebarItems();
     sidebar::SidebarController::From(browser_)
         ->GetWebPanelController()
-        ->ToggleWebPanelAudioMute();
+        ->ToggleWebPanelAudioMute(items[*index]);
+    return;
+  }
+
+  if (command_id == kItemClosePanel) {
+    const auto& items = sidebar_model_->GetAllSidebarItems();
+    sidebar::SidebarController::From(browser_)
+        ->GetWebPanelController()
+        ->DestroyWebPanelForItem(items[*index]);
     return;
   }
 }
@@ -436,13 +461,13 @@ bool SidebarItemsContentsView::IsCommandIdVisible(int command_id) const {
     return items[*index].is_web_type() && items[*index].is_web_panel_type();
   }
 
-  if (command_id == kItemToggleMuteTab) {
-    // Only applies while this item's panel is the one currently open - there's
-    // no tab to mute otherwise.
+  if (command_id == kItemToggleMuteTab || command_id == kItemClosePanel) {
+    // Applies whenever this item currently has a live web panel tab (either
+    // visible on screen or running in the background).
     auto* web_panel_controller =
         sidebar::SidebarController::From(browser_)->GetWebPanelController();
-    return web_panel_controller->HasOpenPanel() &&
-           *index == sidebar_model_->active_index();
+    return items[*index].is_web_panel_type() &&
+           web_panel_controller->HasPanelForItem(items[*index]);
   }
 
   NOTREACHED() << "No more commands now.";

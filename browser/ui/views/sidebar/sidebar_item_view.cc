@@ -109,6 +109,17 @@ void SidebarItemView::SetActiveState(bool active) {
   }
   active_ = active;
   SetHighlighted(active_);
+  if (has_live_panel_) {
+    SchedulePaint();
+  }
+}
+
+void SidebarItemView::SetHasLivePanel(bool has_live_panel) {
+  if (has_live_panel_ == has_live_panel) {
+    return;
+  }
+  has_live_panel_ = has_live_panel;
+  SchedulePaint();
 }
 
 void SidebarItemView::SetAudioIndicator(AudioIndicator indicator) {
@@ -169,6 +180,22 @@ bool SidebarItemView::IsShowingContainerIconForTesting() const {
 
 void SidebarItemView::OnPaintBorder(gfx::Canvas* canvas) {
   SidebarButtonView::OnPaintBorder(canvas);
+
+  if (has_live_panel_) {
+    // Draw a subtle blue indicator pill on the trailing edge of sidebar items
+    // that currently keep a live web panel tab open (short pill in background,
+    // taller pill while displayed).
+    const float pill_width = active_ ? 3.f : 2.f;
+    const float pill_height = active_ ? 14.f : 6.f;
+    const float x = width() - pill_width - 1.f;
+    const float y = (height() - pill_height) / 2.f;
+    cc::PaintFlags pill_flags;
+    pill_flags.setAntiAlias(true);
+    pill_flags.setStyle(cc::PaintFlags::kFill_Style);
+    pill_flags.setColor(SkColorSetRGB(0x0B, 0x57, 0xD0));
+    canvas->DrawRoundRect(gfx::RectF(x, y, pill_width, pill_height),
+                          pill_width / 2.f, pill_flags);
+  }
 
   const ui::ColorProvider* color_provider = GetColorProvider();
   if (draw_horizontal_border_ && color_provider) {

@@ -7,15 +7,14 @@
 #define BRAVE_BROWSER_UI_SIDEBAR_SIDEBAR_WEB_PANEL_CONTROLLER_H_
 
 #include <memory>
+#include <vector>
 
-#include "base/callback_list.h"
 #include "base/functional/callback.h"
-#include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "brave/components/sidebar/browser/sidebar_item.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
-#include "content/public/browser/web_contents_observer.h"
 
 class BrowserView;
 class BraveMultiContentsView;
@@ -26,10 +25,10 @@ class WebContents;
 
 namespace sidebar {
 
-class SidebarWebPanelController : public TabStripModelObserver,
-                                  public content::WebContentsObserver {
+class SidebarWebPanelController : public TabStripModelObserver {
  public:
-  // |web_panel_state_changed| runs whenever the open panel changes.
+  // |web_panel_state_changed| runs whenever the open panel or any live panel's
+  // state (such as audio or lifecycle) changes.
   SidebarWebPanelController(BrowserView& browser,
                             base::RepeatingClosure web_panel_state_changed);
   ~SidebarWebPanelController() override;
@@ -41,104 +40,125 @@ class SidebarWebPanelController : public TabStripModelObserver,
   // |suppress_animations| is for the case where the web panel is taking the
   // side panel's place: the two share the same space, so they have to swap in
   // a single frame rather than one animating over the other.
+  // Each sidebar item keeps its own live WebContents; switching to another item
+  // hides the previous item (keeping it alive) and shows or creates the new
+  // item's WebContents.
   void ToggleWebPanel(const SidebarItem& item, bool suppress_animations);
 
-  // Reloads the open panel's existing WebContents in place under `item`'s
-  // user-agent choice, preserving whatever page the panel is currently
-  // showing (which may not be `item.url` anymore, if the user navigated
-  // within the panel).
+  // Reloads `item`'s existing WebContents in place under `item`'s user-agent
+  // choice, preserving whatever page the panel is currently showing (which may
+  // not be `item.url` anymore, if the user navigated within the panel).
   void ReapplyUserAgent(const SidebarItem& item);
 
-  // Toggles whether the open panel's WebContents is playing audio muted.
+  // Toggles whether the active/current panel's WebContents is playing audio
+  // muted, or targets a specific sidebar item's live panel.
   void ToggleWebPanelAudioMute();
+  void ToggleWebPanelAudioMute(const SidebarItem& item);
 
-  // True while the open panel's WebContents is muted.
+  // True while the active/current panel's (or `item`'s) WebContents is muted.
   bool IsWebPanelMuted() const;
+  bool IsWebPanelMuted(const SidebarItem& item) const;
 
-  // True while the live panel page is playing audio, or was audible recently.
-  // Stays true while the panel UI is hidden, because the page is kept alive.
+  // True while the active/current panel (or `item`'s live panel) is playing
+  // audio, or was audible recently. Stays true while hidden in the background.
   bool IsWebPanelRecentlyAudible() const;
+  bool IsWebPanelRecentlyAudible(const SidebarItem& item) const;
 
   // True only while a panel is open and not animating closed. Callers asking
   // "is a panel on offer to the user" want this.
   bool HasOpenPanel() const;
 
-  // True while the panel's tab is still in the strip, including while the
-  // panel UI is hidden and during a close animation. The page stays alive
-  // across hide/show; only destroy, shutdown, and replacing the panel URL
-  // remove this tab.
+  // True while at least one panel tab is alive in the strip, including while
+  // hidden in the background and during a close animation.
   bool HasPanelTab() const;
 
-  // True while the panel occupies the side-panel space: open, or still
-  // animating closed. A hidden-but-alive panel does not occupy that space.
+  // True when `item` currently has a live panel WebContents in this window
+  // (either visible on screen or kept alive in the background).
+  bool HasPanelForItem(const SidebarItem& item) const;
+
+  // True when `contents` belongs to any live panel managed by this controller.
+  bool IsPanelContents(const content::WebContents* contents) const;
+
+  // True while a panel occupies the side-panel space: open, or still animating
+  // closed. Hidden-but-alive panels do not occupy that space.
   bool IsWebPanelOnScreen() const;
 
-  // Animates the panel closed and hides it, keeping the page and its tab
-  // alive so media and in-page state survive. |suppress_animations| skips the
-  // animation, for the case where the side panel is taking this panel's
-  // place - see ToggleWebPanel() for the other direction of the same swap.
-  // That case takes the panel off screen before returning, then finishes the
-  // hide from a posted task, because the side panel can open from inside a
-  // TabStripModel notification.
+  // Animates the currently visible panel closed and hides it, keeping all live
+  // panel pages and their tabs alive so media and in-page state survive.
+  // |suppress_animations| skips the animation, for the case where the side
+  // panel is taking this panel's place - see ToggleWebPanel() for the other
+  // direction of the same swap.
   void CloseWebPanel(bool suppress_animations = false);
 
-  // Destroys the panel tab. Used when the panel URL is replaced, the item is
-  // no longer a web-panel item, or the window needs a real cleanup.
+  // Destroys all live panel tabs in this window.
   void DestroyWebPanel();
 
-  // Skips unload handlers, so the tab is gone by the time this returns.
+  // Destroys only `item`'s live panel tab, leaving all other live panels
+  // untouched.
+  void DestroyWebPanelForItem(const SidebarItem& item);
+
+  // Destroys any live panel whose (url, container_id) is no longer present in
+  // `valid_items` (for example after an item's URL was edited).
+  void DestroyOrphanedPanels(const std::vector<SidebarItem>& valid_items);
+
+  // Skips unload handlers, so all panel tabs are gone by the time this returns.
   void CloseWebPanelForShutdown();
 
-  const SidebarItem& panel_item() const { return panel_item_; }
-  const content::WebContents* panel_contents() const {
-    return panel_contents_.get();
-  }
+  const SidebarItem& panel_item() const;
+  const content::WebContents* panel_contents() const;
 
  private:
-  enum class State { kClosed, kOpen, kClosing, kHidden };
+  struct PanelEntry;
+
+  enum class State { kClosed, kOpen, kClosing };
 
   BraveMultiContentsView* GetMultiContentsView();
   const BraveMultiContentsView* GetMultiContentsView() const;
 
-  void OpenWebPanel(const SidebarItem& item, bool animate, bool show = true);
-  void ShowHiddenPanel(const SidebarItem& item, bool animate);
-  void PreparePanelContentsForDisplay();
-  void KeepHiddenPanelAlive();
-  void ReleaseHiddenPanelKeepAlive();
-  bool PanelMatchesItemContainer(const SidebarItem& item) const;
+  PanelEntry* CurrentPanelEntry();
+  const PanelEntry* CurrentPanelEntry() const;
+  PanelEntry* FindPanelByItem(const SidebarItem& item);
+  const PanelEntry* FindPanelByItem(const SidebarItem& item) const;
+  PanelEntry* FindPanelByContents(const content::WebContents* contents);
+  const PanelEntry* FindPanelByContents(
+      const content::WebContents* contents) const;
+
+  void OpenWebPanel(const SidebarItem& item,
+                    bool animate,
+                    bool show = true,
+                    bool activate_in_tab_strip = false);
+  void ShowExistingPanel(PanelEntry& entry,
+                         const SidebarItem& item,
+                         bool animate,
+                         bool activate_in_tab_strip);
+  void PreparePanelContentsForDisplay(content::WebContents* contents);
+  bool PanelMatchesItemContainer(const PanelEntry& entry,
+                                 const SidebarItem& item) const;
   std::unique_ptr<content::WebContents> CreatePanelWebContents(
       const SidebarItem& item);
 
-  // Destroys the panel's tab right now, skipping the animation. Used when the
-  // panel is being replaced, where the strip width does not change.
-  void CloseWebPanelImmediately();
+  void DestroyPanelEntry(PanelEntry* entry);
+  void ActivatePanelInTabStrip(content::WebContents* contents);
+  void ActivateMainContentsIfPanelWasActive(
+      content::WebContents* hiding_contents);
 
-  // Hides the panel once the close animation has finished, keeping the tab.
+  // Hides the active panel once the close animation has finished, keeping the
+  // tab alive in the background.
   void FinishHide();
 
-  void ClearPanelState();
-
-  void StartObservingPanelAudio();
-  void StopObservingPanelAudio();
-  void NotifyPanelAudioStateChanged();
-  void OnPanelRecentlyAudibleChanged(bool was_recently_audible);
+  void RemovePanelEntry(PanelEntry* entry);
+  void NotifyPanelStateChanged();
 
   // TabStripModelObserver:
   void OnTabWillBeRemoved(tabs::TabHandle tab) override;
 
-  // content::WebContentsObserver:
-  void OnAudioStateChanged(bool audible) override;
-  void DidUpdateAudioMutingState(bool muted) override;
-
   raw_ref<BrowserView> browser_view_;
   base::RepeatingClosure web_panel_state_changed_;
-  raw_ptr<content::WebContents> panel_contents_ = nullptr;
-  sidebar::SidebarItem panel_item_;
+  std::vector<std::unique_ptr<PanelEntry>> panels_;
+  raw_ptr<PanelEntry> active_panel_ = nullptr;
+  raw_ptr<PanelEntry> last_active_panel_ = nullptr;
+  sidebar::SidebarItem empty_item_;
   State state_ = State::kClosed;
-  // Held while the panel UI is hidden so the page stays visible to the
-  // renderer: media keeps playing and timers are not background-throttled.
-  base::ScopedClosureRunner keep_page_visible_;
-  base::CallbackListSubscription recently_audible_subscription_;
   base::WeakPtrFactory<SidebarWebPanelController> weak_factory_{this};
 };
 

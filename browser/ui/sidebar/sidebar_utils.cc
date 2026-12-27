@@ -399,8 +399,15 @@ bool IsWebPanelTabActive(BrowserWindowInterface* browser) {
 
 bool IsWebPanelOnlyTab(BrowserWindowInterface* browser) {
   auto* tab_strip_model = browser->GetTabStripModel();
-  return tab_strip_model->count() == 1 &&
-         IsWebPanelTab(browser, tab_strip_model->GetWebContentsAt(0));
+  if (tab_strip_model->empty()) {
+    return false;
+  }
+  for (int i = 0; i < tab_strip_model->count(); ++i) {
+    if (!IsWebPanelTab(browser, tab_strip_model->GetWebContentsAt(i))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace sidebar

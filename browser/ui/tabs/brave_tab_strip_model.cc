@@ -14,6 +14,7 @@
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
 #include "brave/browser/ui/tabs/brave_tree_tab_strip_collection_delegate.h"
 #include "brave/browser/ui/tabs/public/tab_cycling_controller.h"
+#include "brave/browser/ui/tabs/public/web_panel_marker.h"
 #include "brave/browser/ui/tabs/tree_tab_model.h"
 #include "brave/components/tabs/public/brave_tab_strip_collection.h"
 #include "brave/components/tabs/public/tree_tab_node.h"
@@ -178,7 +179,9 @@ std::optional<int> BraveTabStripModel::DetermineNewSelectedIndexExcluding(
     tabs::TabInterface* tab,
     content::WebContents* excluded_contents) const {
   return DetermineNewSelectedIndex(tab, [this, excluded_contents](int index) {
-    return GetWebContentsAt(index) != excluded_contents;
+    content::WebContents* contents = GetWebContentsAt(index);
+    return contents != excluded_contents &&
+           !WebPanelMarker::FromWebContents(contents);
   });
 }
 

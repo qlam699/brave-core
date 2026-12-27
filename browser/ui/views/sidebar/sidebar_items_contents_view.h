@@ -58,6 +58,7 @@ class SidebarItemsContentsView : public views::View,
     kItemToggleOpenInPanel,
     kItemToggleMobileUserAgent,
     kItemToggleMuteTab,
+    kItemClosePanel,
     kItemRemove,
   };
 

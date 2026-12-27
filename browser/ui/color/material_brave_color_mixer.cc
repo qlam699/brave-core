@@ -8,6 +8,8 @@
 #include "base/check.h"
 #include "brave/ui/color/nala/nala_color_id.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "third_party/skia/include/core/SkColor.h"
+#include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/color/color_recipe.h"
 #include "ui/gfx/color_palette.h"
@@ -18,4 +20,6 @@ void AddMaterialBraveColorMixer(ui::ColorProvider* provider,
   ui::ColorMixer& mixer = provider->AddMixer();
 
   mixer[kColorTabSearchScrollbarThumb] = {nala::kColorMiscScrollbarThumbColor};
+  mixer[ui::kColorSysStateFocusRing] = {SkColorSetRGB(0x0B, 0x57, 0xD0)};
+  mixer[ui::kColorFocusableBorderFocused] = {SkColorSetRGB(0x0B, 0x57, 0xD0)};
 }

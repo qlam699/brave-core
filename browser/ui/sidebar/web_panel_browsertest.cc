@@ -2509,4 +2509,56 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
 }
 #endif  // BUILDFLAG(ENABLE_CONTAINERS)
 
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       MultipleWebPanelsStayAliveIndependently) {
+  auto* service = SidebarServiceFactory::GetForProfile(browser()->profile());
+  const GURL url_a("https://example.com/?panel=a");
+  const GURL url_b("https://example.org/?panel=b");
+  const SidebarItem item_a = SidebarItem::CreateWebPanelItem(url_a, u"Panel A");
+  const SidebarItem item_b = SidebarItem::CreateWebPanelItem(url_b, u"Panel B");
+  service->AddItem(item_a);
+  service->AddItem(item_b);
+  const auto index_a = model()->GetIndexOf(item_a);
+  const auto index_b = model()->GetIndexOf(item_b);
+  ASSERT_TRUE(index_a);
+  ASSERT_TRUE(index_b);
+
+  // Open panel A and set in-page state.
+  controller()->OnItemPressed(*index_a);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+  auto* contents_a = const_cast<content::WebContents*>(
+      web_panel_controller()->panel_contents());
+  ASSERT_TRUE(contents_a);
+  content::WaitForLoadStopWithoutSuccessCheck(contents_a);
+  ASSERT_TRUE(content::ExecJs(contents_a, "window.__nbPanel = 'A';"));
+
+  // Switch to panel B: A stays alive in the background while B opens fresh.
+  controller()->OnItemPressed(*index_b);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+  auto* contents_b = const_cast<content::WebContents*>(
+      web_panel_controller()->panel_contents());
+  ASSERT_TRUE(contents_b);
+  EXPECT_NE(contents_a, contents_b);
+  EXPECT_TRUE(web_panel_controller()->HasPanelForItem(item_a));
+  EXPECT_TRUE(web_panel_controller()->HasPanelForItem(item_b));
+  content::WaitForLoadStopWithoutSuccessCheck(contents_b);
+  ASSERT_TRUE(content::ExecJs(contents_b, "window.__nbPanel = 'B';"));
+
+  // Switch back to panel A: reuses the same WebContents and preserves state.
+  controller()->OnItemPressed(*index_a);
+  EXPECT_EQ(contents_a, web_panel_controller()->panel_contents());
+  EXPECT_EQ("A", content::EvalJs(contents_a, "window.__nbPanel"));
+
+  // Switch back to panel B: reuses the same WebContents and preserves state.
+  controller()->OnItemPressed(*index_b);
+  EXPECT_EQ(contents_b, web_panel_controller()->panel_contents());
+  EXPECT_EQ("B", content::EvalJs(contents_b, "window.__nbPanel"));
+
+  // Explicitly destroying panel A leaves panel B open and untouched.
+  web_panel_controller()->DestroyWebPanelForItem(item_a);
+  EXPECT_FALSE(web_panel_controller()->HasPanelForItem(item_a));
+  EXPECT_TRUE(web_panel_controller()->HasPanelForItem(item_b));
+  EXPECT_EQ(contents_b, web_panel_controller()->panel_contents());
+}
+
 }  // namespace sidebar
