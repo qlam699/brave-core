@@ -128,6 +128,7 @@ class SidebarWebPanelController : public TabStripModelObserver {
   const content::WebContents* panel_contents() const;
 
  private:
+  class OutsideClickEventObserver;
   struct PanelEntry;
 
   enum class State { kClosed, kOpen, kClosing };
@@ -168,6 +169,8 @@ class SidebarWebPanelController : public TabStripModelObserver {
 
   void RemovePanelEntry(PanelEntry* entry);
   void NotifyPanelStateChanged();
+  void UpdateOutsideClickMonitor();
+  void OnClickedMainContentsOutsideWebPanel();
 
   // TabStripModelObserver:
   void OnTabWillBeRemoved(tabs::TabHandle tab) override;
@@ -179,6 +182,7 @@ class SidebarWebPanelController : public TabStripModelObserver {
   raw_ptr<PanelEntry> last_active_panel_ = nullptr;
   sidebar::SidebarItem empty_item_;
   State state_ = State::kClosed;
+  std::unique_ptr<OutsideClickEventObserver> outside_click_observer_;
   base::WeakPtrFactory<SidebarWebPanelController> weak_factory_{this};
 };
 

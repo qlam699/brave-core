@@ -177,10 +177,20 @@ Hide / switch / reopen path (multi-instance):
   `(url, container_id)` sidebar item (`panels_`), each with its own pinned
   hidden tab (`WebPanelMarker`), `WebContentsObserver` audio/visibility
   tracking, and `base::OneShotTimer` auto-freeze countdown.
-- UI `×`, clicking the active sidebar item, and side-panel swap call
+- UI `×`, clicking the active sidebar item, side-panel swap, and clicking
+  the uncovered main content area (`OutsideClickEventObserver` +
+  `BraveMultiContentsView::IsPointInMainContentsOutsideWebPanel()`) call
   `CloseWebPanel()`, hiding the displayed panel while keeping all opened
   panel tabs alive in the background (and activating the displayed main tab
-  if the hidden panel was active in `TabStripModel`). Hidden panels do NOT
+  if the hidden panel was active in `TabStripModel`). On Aura,
+  `OutsideClickEventObserver` attaches as a `kSystem`-priority
+  `PreTargetHandler` on the browser `root_window` (filtered to
+  `content_window` targets) so it observes clicks before
+  `wm::FocusController` synchronously triggers
+  `BrowserView::OnActiveTabChanged()` and detaches/reattaches the main
+  `WebContents`. Clicking the desktop, another window, browser
+  toolbar/omnibox, inside the web panel, or its 8px inner resize border
+  keeps the panel open. Hidden panels do NOT
   hold `KeepPageVisible()`; they enter `Visibility::HIDDEN` naturally to
   throttle background timers/RAF/GPU while preserving DOM, session, and
   audio playback.

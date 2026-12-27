@@ -109,7 +109,13 @@ source_set("sidebar_impl") {
     "//content/public/browser",
     "//extensions/buildflags",
     "//ui/base",
+    "//ui/events",
+    "//ui/views",
   ]
+
+  if (use_aura) {
+    deps += [ "//ui/aura" ]
+  }
 
   if (enable_extensions_core) {
     deps += [

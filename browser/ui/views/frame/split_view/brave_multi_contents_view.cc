@@ -321,6 +321,21 @@ bool BraveMultiContentsView::IsWebPanelVisible() const {
          contents_container_view_for_web_panel_->GetVisible();
 }
 
+bool BraveMultiContentsView::IsPointInMainContentsOutsideWebPanel(
+    const gfx::Point& screen_point) const {
+  if (!IsWebPanelVisible()) {
+    return false;
+  }
+  if (!GetBoundsInScreen().Contains(screen_point)) {
+    return false;
+  }
+  if (contents_container_view_for_web_panel_->GetBoundsInScreen().Contains(
+          screen_point)) {
+    return false;
+  }
+  return true;
+}
+
 views::View*
 BraveMultiContentsView::GetWebPanelContentsViewForTesting()  // IN-TEST
     const {

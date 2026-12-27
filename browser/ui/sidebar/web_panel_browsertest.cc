@@ -2704,4 +2704,49 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelAutoFreezeAndManualFreeze) {
   EXPECT_FALSE(web_panel_controller()->IsWebPanelFrozen(updated_a));
 }
 
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       WebPanelMainContentsHitTestForClickOutsideClose) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url = embedded_test_server()->GetURL("/title1.html");
+
+  auto* service = SidebarServiceFactory::GetForProfile(browser()->profile());
+  const SidebarItem item =
+      SidebarItem::CreateWebPanelItem(url, u"Outside Click");
+  service->AddItem(item);
+  const auto index = model()->GetIndexOf(item);
+  ASSERT_TRUE(index);
+
+  controller()->OnItemPressed(*index);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+
+  auto* multi_contents = BraveMultiContentsView::From(
+      BrowserView::GetBrowserViewForBrowser(browser())->multi_contents_view());
+  ASSERT_TRUE(multi_contents);
+  ASSERT_TRUE(multi_contents->IsWebPanelVisible());
+
+  const gfx::Rect host_bounds = multi_contents->GetBoundsInScreen();
+  const gfx::Rect panel_bounds =
+      multi_contents->GetWebPanelContainerForTesting()->GetBoundsInScreen();
+  ASSERT_FALSE(host_bounds.IsEmpty());
+  ASSERT_FALSE(panel_bounds.IsEmpty());
+
+  // Point inside the web panel (and its resize handle) is NOT outside.
+  EXPECT_FALSE(multi_contents->IsPointInMainContentsOutsideWebPanel(
+      panel_bounds.CenterPoint()));
+
+  // Point in the uncovered main content area IS outside the web panel.
+  const int main_x = multi_contents->IsWebPanelLeading()
+                         ? panel_bounds.right() + 10
+                         : host_bounds.x() + 10;
+  const gfx::Point main_content_point(main_x, host_bounds.CenterPoint().y());
+  EXPECT_TRUE(multi_contents->IsPointInMainContentsOutsideWebPanel(
+      main_content_point));
+
+  // Point outside MultiContentsView (toolbar/desktop) is NOT main content.
+  const gfx::Point above_contents_point(host_bounds.CenterPoint().x(),
+                                        host_bounds.y() - 10);
+  EXPECT_FALSE(multi_contents->IsPointInMainContentsOutsideWebPanel(
+      above_contents_point));
+}
+
 }  // namespace sidebar

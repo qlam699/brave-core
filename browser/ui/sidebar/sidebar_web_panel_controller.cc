@@ -18,6 +18,7 @@
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/scoped_observation.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
@@ -46,6 +47,24 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/buildflags/buildflags.h"
 #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
+#include "ui/events/event.h"
+#include "ui/events/types/event_type.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/views/widget/widget.h"
+
+#if defined(USE_AURA)
+#include "ui/aura/client/screen_position_client.h"
+#include "ui/aura/window.h"
+#include "ui/aura/window_observer.h"
+#include "ui/events/event_handler.h"
+#include "ui/events/event_target.h"
+#include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/point_f.h"
+#else
+#include "ui/events/event_observer.h"
+#include "ui/views/event_monitor.h"
+#include "ui/views/view.h"
+#endif
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "extensions/browser/view_type_utils.h"
@@ -92,7 +111,144 @@ bool ItemsMatchPanelIdentity(const SidebarItem& a, const SidebarItem& b) {
   return a.url == b.url && a.container_id == b.container_id;
 }
 
+bool ShouldClosePanelForPointerEvent(const ui::Event& event) {
+  if (event.type() == ui::EventType::kTouchPressed) {
+    return true;
+  }
+  if (event.type() != ui::EventType::kMousePressed) {
+    return false;
+  }
+  const auto* mouse_event = event.AsMouseEvent();
+  return mouse_event->IsLeftMouseButton() ||
+         mouse_event->IsRightMouseButton() ||
+         mouse_event->IsMiddleMouseButton();
+}
+
 }  // namespace
+
+#if defined(USE_AURA)
+class SidebarWebPanelController::OutsideClickEventObserver
+    : public ui::EventHandler,
+      public aura::WindowObserver {
+ public:
+  explicit OutsideClickEventObserver(SidebarWebPanelController& owner)
+      : owner_(owner) {
+    auto* widget = owner_->browser_view_->GetWidget();
+    if (!widget || !widget->GetNativeWindow()) {
+      return;
+    }
+    content_window_ = widget->GetNativeWindow();
+    root_window_ = content_window_->GetRootWindow();
+    if (!root_window_) {
+      content_window_ = nullptr;
+      return;
+    }
+    // Register on the root window at system priority so this runs before
+    // wm::FocusController (default priority on the root window). When the web
+    // panel is active and the user clicks the main contents, FocusController
+    // synchronously activates the main tab and BrowserView::OnActiveTabChanged
+    // detaches/reattaches the clicked WebContents, invalidating the event
+    // target and stopping dispatch before content-window handlers can run.
+    root_window_->AddPreTargetHandler(this,
+                                      ui::EventTarget::Priority::kSystem);
+    root_window_observation_.Observe(root_window_);
+    if (content_window_ != root_window_) {
+      content_window_observation_.Observe(content_window_);
+    }
+  }
+
+  ~OutsideClickEventObserver() override { TearDown(); }
+
+  OutsideClickEventObserver(const OutsideClickEventObserver&) = delete;
+  OutsideClickEventObserver& operator=(const OutsideClickEventObserver&) =
+      delete;
+
+ private:
+  void TearDown() {
+    root_window_observation_.Reset();
+    content_window_observation_.Reset();
+    if (root_window_) {
+      root_window_->RemovePreTargetHandler(this);
+      root_window_ = nullptr;
+    }
+    content_window_ = nullptr;
+  }
+
+  // aura::WindowObserver:
+  void OnWindowDestroying(aura::Window* window) override { TearDown(); }
+
+  // ui::EventHandler:
+  void OnEvent(ui::Event* event) override {
+    if (!root_window_ || !content_window_ || !owner_->HasOpenPanel() ||
+        !ShouldClosePanelForPointerEvent(*event)) {
+      return;
+    }
+    auto* target_window = static_cast<aura::Window*>(event->target());
+    if (!target_window || !content_window_->Contains(target_window)) {
+      return;
+    }
+    gfx::PointF screen_location = event->AsLocatedEvent()->root_location_f();
+    if (auto* screen_position_client =
+            aura::client::GetScreenPositionClient(root_window_)) {
+      screen_position_client->ConvertPointToScreen(root_window_,
+                                                   &screen_location);
+    }
+    const gfx::Point screen_point = gfx::ToFlooredPoint(screen_location);
+    if (owner_->GetMultiContentsView()->IsPointInMainContentsOutsideWebPanel(
+            screen_point)) {
+      owner_->OnClickedMainContentsOutsideWebPanel();
+    }
+  }
+
+  raw_ref<SidebarWebPanelController> owner_;
+  raw_ptr<aura::Window> root_window_ = nullptr;
+  raw_ptr<aura::Window> content_window_ = nullptr;
+  base::ScopedObservation<aura::Window, aura::WindowObserver>
+      root_window_observation_{this};
+  base::ScopedObservation<aura::Window, aura::WindowObserver>
+      content_window_observation_{this};
+};
+#else
+class SidebarWebPanelController::OutsideClickEventObserver
+    : public ui::EventObserver {
+ public:
+  explicit OutsideClickEventObserver(SidebarWebPanelController& owner)
+      : owner_(owner) {
+    auto* widget = owner_->browser_view_->GetWidget();
+    if (!widget || !widget->GetNativeWindow()) {
+      return;
+    }
+    event_monitor_ = views::EventMonitor::CreateWindowMonitor(
+        this, widget->GetNativeWindow(),
+        {ui::EventType::kMousePressed, ui::EventType::kTouchPressed});
+  }
+
+  ~OutsideClickEventObserver() override = default;
+
+  OutsideClickEventObserver(const OutsideClickEventObserver&) = delete;
+  OutsideClickEventObserver& operator=(const OutsideClickEventObserver&) =
+      delete;
+
+ private:
+  void OnEvent(const ui::Event& event) override {
+    if (!owner_->HasOpenPanel() || !ShouldClosePanelForPointerEvent(event)) {
+      return;
+    }
+    auto* widget = owner_->browser_view_->GetWidget();
+    gfx::Point screen_point = event.AsLocatedEvent()->location();
+    if (widget && widget->GetRootView()) {
+      views::View::ConvertPointToScreen(widget->GetRootView(), &screen_point);
+    }
+    if (owner_->GetMultiContentsView()->IsPointInMainContentsOutsideWebPanel(
+            screen_point)) {
+      owner_->OnClickedMainContentsOutsideWebPanel();
+    }
+  }
+
+  raw_ref<SidebarWebPanelController> owner_;
+  std::unique_ptr<views::EventMonitor> event_monitor_;
+};
+#endif
 
 struct SidebarWebPanelController::PanelEntry
     : public content::WebContentsObserver {
@@ -257,6 +413,7 @@ SidebarWebPanelController::SidebarWebPanelController(
 }
 
 SidebarWebPanelController::~SidebarWebPanelController() {
+  outside_click_observer_.reset();
   // When the browser closes while panels are alive, TabStripModel clears all
   // tabs and OnTabWillBeRemoved() removes every PanelEntry first.
   CHECK(panels_.empty());
@@ -678,7 +835,32 @@ bool SidebarWebPanelController::IsWebPanelRecentlyAudible(
 }
 
 void SidebarWebPanelController::NotifyPanelStateChanged() {
+  UpdateOutsideClickMonitor();
   web_panel_state_changed_.Run();
+}
+
+void SidebarWebPanelController::UpdateOutsideClickMonitor() {
+  if (HasOpenPanel()) {
+    if (!outside_click_observer_) {
+      outside_click_observer_ =
+          std::make_unique<OutsideClickEventObserver>(*this);
+    }
+  } else {
+    outside_click_observer_.reset();
+  }
+}
+
+void SidebarWebPanelController::OnClickedMainContentsOutsideWebPanel() {
+  if (!HasOpenPanel()) {
+    return;
+  }
+  // Post closing to the next turn so the triggering pointer press finishes
+  // dispatching to the main content cleanly (and the EventMonitor is not torn
+  // down from inside its own OnEvent() callstack).
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&SidebarWebPanelController::CloseWebPanel,
+                     weak_factory_.GetWeakPtr(), /*suppress_animations=*/false));
 }
 
 void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
@@ -689,6 +871,7 @@ void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
     }
 
     state_ = State::kClosing;
+    UpdateOutsideClickMonitor();
 
     // The side panel takes this space in the same frame, so the panel has to be
     // off screen before this returns. Finishing the hide can wait.
@@ -708,6 +891,7 @@ void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
   }
 
   state_ = State::kClosing;
+  UpdateOutsideClickMonitor();
   if (GetMultiContentsView()->StartWebPanelCloseAnimation(
           base::BindOnce(&SidebarWebPanelController::FinishHide,
                          weak_factory_.GetWeakPtr()))) {
@@ -837,6 +1021,7 @@ void SidebarWebPanelController::FinishHide() {
 }
 
 void SidebarWebPanelController::CloseWebPanelForShutdown() {
+  outside_click_observer_.reset();
   // Deliberately remove every panel tab in `panels_`, not just the visible
   // panel: hidden panels still live in the strip, and leaving them there would
   // both restore them next launch and trip the destructor's CHECK.

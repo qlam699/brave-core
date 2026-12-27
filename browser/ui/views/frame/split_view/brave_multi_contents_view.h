@@ -79,6 +79,10 @@ class BraveMultiContentsView : public MultiContentsView {
 
   void set_web_panel_active(bool active) { is_web_panel_active_ = active; }
   bool is_web_panel_active_for_testing() const { return is_web_panel_active_; }
+  // True when `screen_point` lies inside the browser's main content area
+  // (outside the overlay web panel and its resize handle).
+  bool IsPointInMainContentsOutsideWebPanel(
+      const gfx::Point& screen_point) const;
   views::View* GetWebPanelContentsViewForTesting() const;
   // The panel strip as the layout actually sized it, which during an animation
   // is a fraction of |web_panel_width_|.

@@ -49,6 +49,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Concern | Path |
 | --- | --- |
 | Panel controller | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` |
+| Panel click-outside auto-close | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` (`OutsideClickEventObserver`), `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h` `.cc` (`IsPointInMainContentsOutsideWebPanel()`) |
 | Panel auto-freeze & frozen visual | `brave/browser/ui/sidebar/sidebar_web_panel_controller.*`, `brave/browser/ui/views/sidebar/sidebar_item_view.*`, `brave/browser/ui/views/sidebar/sidebar_items_contents_view.*`, `brave/components/sidebar/browser/sidebar_item.*`, `sidebar_service.*`, `constants.h` |
 | Background tab freezing (`InfiniteTabsFreezing`) | `brave/rewrite/components/performance_manager/features.cc.yaml`, `brave/patches/components-performance_manager-features.cc.patch`, `brave/base/compile_overridden_features.inc` |
 | Panel stored container | same controller: `CreatePanelWebContents()`, `PanelMatchesItemContainer()` |
