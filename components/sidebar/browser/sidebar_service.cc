@@ -112,6 +112,7 @@ void SidebarService::RegisterProfilePrefs(
       kLastUsedBuiltInItemType,
       static_cast<int>(SidebarItem::BuiltInItemType::kNone));
   registry->RegisterBooleanPref(kSidebarSettingChangeInitialP3AReport, false);
+  registry->RegisterBooleanPref(kSidebarCustomWebItemsMigratedToPanel, false);
 }
 
 SidebarService::SidebarService(
@@ -432,6 +433,20 @@ void SidebarService::InsertUnseenDefaults(
             << " with default index: " << pending.default_index
             << " at actual index: " << index;
     items_.insert(items_.begin() + index, std::move(pending.item));
+  }
+}
+
+void SidebarService::ConvertCustomWebTabItemsToWebPanel() {
+  bool changed = false;
+  for (SidebarItem& item : items_) {
+    if (item.is_web_type() &&
+        item.panel_type == SidebarItem::PanelType::kNone) {
+      item.panel_type = SidebarItem::PanelType::kWebPanel;
+      changed = true;
+    }
+  }
+  if (changed) {
+    UpdateSidebarItemsToPrefStore();
   }
 }
 

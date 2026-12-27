@@ -5,6 +5,7 @@
 
 #include "brave/browser/ui/views/frame/split_view/brave_contents_container_view.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "brave/browser/ui/views/brave_layout_provider.h"
@@ -29,6 +30,7 @@
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/views/border.h"
 #include "ui/views/layout/layout_provider.h"
+#include "ui/views/view.h"
 
 // static
 BraveContentsContainerView* BraveContentsContainerView::From(
@@ -69,6 +71,19 @@ bool BraveContentsContainerView::IsActive() const {
 void BraveContentsContainerView::SetContentsCornerRadii(
     const gfx::RoundedCornersF& corner_radii) {
   contents_corner_radii_ = corner_radii;
+}
+
+void BraveContentsContainerView::SetWebPanelResizeArea(
+    views::View* resize_area) {
+  web_panel_resize_area_ = resize_area;
+}
+
+void BraveContentsContainerView::SetWebPanelLeading(bool leading) {
+  if (web_panel_leading_ == leading) {
+    return;
+  }
+  web_panel_leading_ = leading;
+  InvalidateLayout();
 }
 
 void BraveContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
@@ -151,6 +166,56 @@ views::ProposedLayout BraveContentsContainerView::CalculateProposedLayout(
   }
 
   layouts = ContentsContainerView::CalculateProposedLayout(size_bounds);
+  if (layouts.child_layouts.empty()) {
+    return layouts;
+  }
+
+  if (for_web_panel_ && web_panel_resize_area_) {
+    const int width = size_bounds.width().value();
+    const int height = size_bounds.height().value();
+    const bool show_resize = web_panel_resize_area_->GetVisible();
+    // Keep in sync with BraveMultiContentsView's overlay handle width.
+    constexpr int kWebPanelResizeAreaWidth = 8;
+    const int resize_width =
+        show_resize ? std::min(kWebPanelResizeAreaWidth, width) : 0;
+
+    auto inset_contents_rect = [&](gfx::Rect bounds) {
+      if (resize_width <= 0) {
+        return bounds;
+      }
+      if (web_panel_leading_) {
+        bounds.set_width(std::max(0, bounds.width() - resize_width));
+      } else {
+        bounds.Inset(gfx::Insets::TLBR(0, resize_width, 0, 0));
+      }
+      return bounds;
+    };
+
+    if (auto* contents_layout = layouts.GetLayoutFor(contents_view_)) {
+      gfx::Rect stored = GetMirroredRect(contents_layout->bounds);
+      contents_layout->bounds = GetMirroredRect(inset_contents_rect(stored));
+    }
+    if (contents_scrim_view_) {
+      if (auto* scrim_layout = layouts.GetLayoutFor(contents_scrim_view_)) {
+        gfx::Rect stored = GetMirroredRect(scrim_layout->bounds);
+        scrim_layout->bounds = GetMirroredRect(inset_contents_rect(stored));
+      }
+    }
+    if (mini_toolbar_) {
+      if (auto* toolbar_layout = layouts.GetLayoutFor(mini_toolbar_)) {
+        if (toolbar_layout->visible && web_panel_leading_ && resize_width > 0) {
+          gfx::Rect stored = GetMirroredRect(toolbar_layout->bounds);
+          stored.Offset(-resize_width, 0);
+          toolbar_layout->bounds = GetMirroredRect(stored);
+        }
+      }
+    }
+
+    const int resize_x = web_panel_leading_ ? width - resize_width : 0;
+    layouts.child_layouts.emplace_back(
+        web_panel_resize_area_.get(), show_resize,
+        GetMirroredRect(gfx::Rect(resize_x, 0, resize_width, height)));
+  }
 
 #if BUILDFLAG(ENABLE_SPEEDREADER)
   auto* contents_layout = layouts.GetLayoutFor(contents_view_);

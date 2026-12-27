@@ -7,6 +7,7 @@
 #define BRAVE_BROWSER_UI_SIDEBAR_SIDEBAR_WEB_PANEL_CONTROLLER_H_
 
 #include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "brave/components/sidebar/browser/sidebar_item.h"
@@ -53,19 +54,28 @@ class SidebarWebPanelController : public TabStripModelObserver {
   // "is a panel on offer to the user" want this.
   bool HasOpenPanel() const;
 
-  // True while the panel's tab is still in the strip, including during a close
-  // animation. Only teardown needs this - it has to reach a panel that is
-  // still animating out.
+  // True while the panel's tab is still in the strip, including while the
+  // panel UI is hidden and during a close animation. The page stays alive
+  // across hide/show; only destroy, shutdown, and replacing the panel URL
+  // remove this tab.
   bool HasPanelTab() const;
 
-  // Animates the panel closed, then lets the page run its unload handlers, so
-  // the tab outlives this call. |suppress_animations| skips the animation, for
-  // the case where the side panel is taking this panel's place - see
-  // ToggleWebPanel() for the other direction of the same swap. That case takes
-  // the panel off screen before returning but closes its tab from a posted
-  // task, because the side panel can open from inside a TabStripModel
-  // notification.
+  // True while the panel occupies the side-panel space: open, or still
+  // animating closed. A hidden-but-alive panel does not occupy that space.
+  bool IsWebPanelOnScreen() const;
+
+  // Animates the panel closed and hides it, keeping the page and its tab
+  // alive so media and in-page state survive. |suppress_animations| skips the
+  // animation, for the case where the side panel is taking this panel's
+  // place - see ToggleWebPanel() for the other direction of the same swap.
+  // That case takes the panel off screen before returning, then finishes the
+  // hide from a posted task, because the side panel can open from inside a
+  // TabStripModel notification.
   void CloseWebPanel(bool suppress_animations = false);
+
+  // Destroys the panel tab. Used when the panel URL is replaced, the item is
+  // no longer a web-panel item, or the window needs a real cleanup.
+  void DestroyWebPanel();
 
   // Skips unload handlers, so the tab is gone by the time this returns.
   void CloseWebPanelForShutdown();
@@ -76,19 +86,23 @@ class SidebarWebPanelController : public TabStripModelObserver {
   }
 
  private:
-  enum class State { kClosed, kOpen, kClosing };
+  enum class State { kClosed, kOpen, kClosing, kHidden };
 
   BraveMultiContentsView* GetMultiContentsView();
   const BraveMultiContentsView* GetMultiContentsView() const;
 
   void OpenWebPanel(const SidebarItem& item, bool animate);
+  void ShowHiddenPanel(const SidebarItem& item, bool animate);
+  void PreparePanelContentsForDisplay();
+  void KeepHiddenPanelAlive();
+  void ReleaseHiddenPanelKeepAlive();
 
-  // Closes the panel's tab right now, skipping the animation. Used when the
+  // Destroys the panel's tab right now, skipping the animation. Used when the
   // panel is being replaced, where the strip width does not change.
   void CloseWebPanelImmediately();
 
-  // Closes the panel's tab once the close animation has finished.
-  void FinishClose();
+  // Hides the panel once the close animation has finished, keeping the tab.
+  void FinishHide();
 
   void ClearPanelState();
 
@@ -100,6 +114,9 @@ class SidebarWebPanelController : public TabStripModelObserver {
   raw_ptr<content::WebContents> panel_contents_ = nullptr;
   sidebar::SidebarItem panel_item_;
   State state_ = State::kClosed;
+  // Held while the panel UI is hidden so the page stays visible to the
+  // renderer: media keeps playing and timers are not background-throttled.
+  base::ScopedClosureRunner keep_page_visible_;
   base::WeakPtrFactory<SidebarWebPanelController> weak_factory_{this};
 };
 

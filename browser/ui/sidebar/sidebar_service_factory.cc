@@ -7,6 +7,7 @@
 
 #include <memory>
 
+#include "base/feature_list.h"
 #include "base/no_destructor.h"
 #include "brave/browser/ui/sidebar/profile_built_in_item_provider.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
@@ -72,9 +73,19 @@ std::unique_ptr<KeyedService>
 SidebarServiceFactory::BuildServiceInstanceForBrowserContext(
     content::BrowserContext* context) const {
   auto* profile = Profile::FromBrowserContext(context);
-  return std::make_unique<SidebarService>(
+  auto service = std::make_unique<SidebarService>(
       profile->GetPrefs(),
       std::make_unique<ProfileBuiltInItemProvider>(profile));
+
+  // Sites added while kSidebarWebPanel was off were stored as tab items.
+  // Convert them once so a sidebar click opens the Edge-style web panel.
+  PrefService* prefs = profile->GetPrefs();
+  if (base::FeatureList::IsEnabled(features::kSidebarWebPanel) &&
+      !prefs->GetBoolean(kSidebarCustomWebItemsMigratedToPanel)) {
+    service->ConvertCustomWebTabItemsToWebPanel();
+    prefs->SetBoolean(kSidebarCustomWebItemsMigratedToPanel, true);
+  }
+  return service;
 }
 
 content::BrowserContext* SidebarServiceFactory::GetBrowserContextToUse(

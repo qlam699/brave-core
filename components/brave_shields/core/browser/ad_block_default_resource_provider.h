@@ -6,6 +6,7 @@
 #ifndef BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_BROWSER_AD_BLOCK_DEFAULT_RESOURCE_PROVIDER_H_
 #define BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_BROWSER_AD_BLOCK_DEFAULT_RESOURCE_PROVIDER_H_
 
+#include "base/files/file_path.h"
 #include "base/functional/callback.h"
 #include "brave/components/brave_shields/core/browser/ad_block_resource_provider.h"
 
@@ -13,18 +14,15 @@ namespace component_updater {
 class ComponentUpdateService;
 }  // namespace component_updater
 
-namespace base {
-class FilePath;
-}
-
 class AdBlockServiceTest;
 
 namespace brave_shields {
 
 class AdBlockDefaultResourceProvider : public AdBlockResourceProvider {
  public:
-  explicit AdBlockDefaultResourceProvider(
-      component_updater::ComponentUpdateService* cus);
+  AdBlockDefaultResourceProvider(
+      component_updater::ComponentUpdateService* cus,
+      base::FilePath fallback_resources_path = base::FilePath());
   ~AdBlockDefaultResourceProvider() override;
   AdBlockDefaultResourceProvider(const AdBlockDefaultResourceProvider&) =
       delete;
@@ -37,12 +35,19 @@ class AdBlockDefaultResourceProvider : public AdBlockResourceProvider {
   void LoadResources(
       base::OnceCallback<void(AdblockResourceStorageBox)>) override;
 
+  // Called after the unofficial-build fallback resources file is downloaded.
+  void OnFallbackResourcesReady();
+
  private:
   friend class ::AdBlockServiceTest;
 
   void OnComponentReady(const base::FilePath&);
+  void LoadResourcesFromPath(
+      const base::FilePath& resources_path,
+      base::OnceCallback<void(AdblockResourceStorageBox)> cb);
 
   base::FilePath component_path_;
+  base::FilePath fallback_resources_path_;
 
   base::WeakPtrFactory<AdBlockDefaultResourceProvider> weak_factory_{this};
 };

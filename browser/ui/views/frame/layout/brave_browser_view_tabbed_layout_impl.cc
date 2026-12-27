@@ -992,19 +992,9 @@ BraveBrowserViewTabbedLayoutImpl::CalculateContentsCornerRadii() const {
     return {};
   }
 
-  AdjacentUi adjacent_ui = GetUiAtContentsEdges();
-
-  // An open web panel stands between the contents and whatever is beyond it on
-  // the panel's side, so that side is an interior edge for the contents.
-  if (delegate().IsWebPanelVisible()) {
-    if (delegate().IsWebPanelOnLeft()) {
-      adjacent_ui.left = true;
-    } else {
-      adjacent_ui.right = true;
-    }
-  }
-
-  return AssembleCornerRadii(adjacent_ui);
+  // The web panel overlays the contents and does not change which UI sits
+  // beside the contents area.
+  return AssembleCornerRadii(GetUiAtContentsEdges());
 }
 
 gfx::RoundedCornersF
@@ -1020,8 +1010,8 @@ BraveBrowserViewTabbedLayoutImpl::CalculateWebPanelCornerRadii() const {
   // invalidates can run.
   AdjacentUi adjacent_ui = GetUiAtContentsEdges();
 
-  // The panel's contents-facing side is the one opposite the side it sits on,
-  // and the contents are always there.
+  // The panel overlays the contents. Its contents-facing side is the one
+  // opposite the side it sits on, and the contents are always there.
   if (delegate().IsWebPanelOnLeft()) {
     adjacent_ui.right = true;
   } else {

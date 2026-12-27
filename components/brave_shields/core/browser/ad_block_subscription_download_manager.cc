@@ -188,8 +188,12 @@ void AdBlockSubscriptionDownloadManager::OnDirCreated(
     return;
   }
 
-  base::FilePath list_path = subscription_path_callback_.Run(download_url)
-                                 .Append(kCustomSubscriptionListText);
+  base::FilePath list_path = subscription_path_callback_.Run(download_url);
+  if (download_url.spec() == kAdBlockFallbackResourcesUrl) {
+    list_path = list_path.AppendASCII(kAdBlockFallbackResourcesFilename);
+  } else {
+    list_path = list_path.Append(kCustomSubscriptionListText);
+  }
 
   background_task_runner_->PostTaskAndReplyWithResult(
       FROM_HERE,

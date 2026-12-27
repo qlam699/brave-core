@@ -111,6 +111,14 @@ inline constexpr char kCosmeticResourcesProceduralActions[] =
 const base::FilePath::CharType kCustomSubscriptionListText[] =
     FILE_PATH_LITERAL("list_text.txt");
 
+// Public fallback used when this build cannot fetch Brave filter-list
+// components. Downloads resources.json into the profile directory.
+inline constexpr char kAdBlockFallbackResourcesUrl[] =
+    "https://raw.githubusercontent.com/brave/adblock-resources/master/dist/"
+    "resources.json";
+inline constexpr char kAdBlockFallbackResourcesDir[] = "AdblockFallback";
+inline constexpr char kAdBlockFallbackResourcesFilename[] = "resources.json";
+
 inline constexpr char kDefaultAdblockFiltersListUuid[] = "default";
 inline constexpr char kFirstPartyAdblockFiltersListUuid[] =
     "E99CBD02-FFD1-4651-9BDD-6A9ED7B87819";

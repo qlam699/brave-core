@@ -37,6 +37,12 @@ inline constexpr char kSidebarAlignmentChangedTemporarily[] =
 inline constexpr char kSidebarSettingChangeInitialP3AReport[] =
     "brave.sidebar.setting_change_initial_p3a_reported";
 
+// One-shot ninjabrowser migration: custom website items stored while the web
+// panel was off still have open_in_panel=false. After this runs, those items
+// open in the panel. Later "Open in tab" choices are left alone.
+inline constexpr char kSidebarCustomWebItemsMigratedToPanel[] =
+    "brave.sidebar.custom_web_items_migrated_to_panel";
+
 }  // namespace sidebar
 
 #endif  // BRAVE_COMPONENTS_SIDEBAR_BROWSER_PREF_NAMES_H_

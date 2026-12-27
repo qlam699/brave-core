@@ -35,6 +35,7 @@
 #include "brave/components/brave_shields/core/browser/ad_block_resource_provider.h"
 #include "brave/components/brave_shields/core/browser/ad_block_subscription_service_manager.h"
 #include "brave/components/brave_shields/core/common/adblock/rs/src/lib.rs.h"
+#include "brave/components/brave_shields/core/common/brave_shield_constants.h"
 #include "brave/components/brave_shields/core/common/features.h"
 #include "brave/components/brave_shields/core/common/pref_names.h"
 #include "brave/components/constants/brave_switches.h"
@@ -209,7 +210,9 @@ AdBlockService::AdBlockService(
 
   auto default_resource_provider =
       std::make_unique<AdBlockDefaultResourceProvider>(
-          component_update_service_);
+          component_update_service_,
+          profile_dir_.AppendASCII(kAdBlockFallbackResourcesDir)
+              .AppendASCII(kAdBlockFallbackResourcesFilename));
   default_resource_provider_ = default_resource_provider.get();
 
   custom_resource_provider_ = new AdBlockCustomResourceProvider(
@@ -247,6 +250,8 @@ AdBlockService::AdBlockService(
           local_state_, filters_provider_manager_.get(),
           std::move(subscription_download_manager_getter_), profile_dir_,
           &list_p3a_);
+  subscription_service_manager_->SetDefaultResourceProvider(
+      default_resource_provider_);
   custom_filters_provider_ = std::make_unique<AdBlockCustomFiltersProvider>(
       local_state_, filters_provider_manager_.get());
 
@@ -458,6 +463,8 @@ void RegisterPrefsForAdBlockService(PrefRegistrySimple* registry) {
   registry->RegisterStringPref(prefs::kAdBlockCustomFilters, std::string());
   registry->RegisterDictionaryPref(prefs::kAdBlockRegionalFilters);
   registry->RegisterDictionaryPref(prefs::kAdBlockListSubscriptions);
+  registry->RegisterBooleanPref(prefs::kAdBlockDefaultSubscriptionsSeeded,
+                                false);
   registry->RegisterBooleanPref(prefs::kAdBlockCheckedDefaultRegion, false);
   registry->RegisterBooleanPref(prefs::kAdBlockCheckedAllDefaultRegions, false);
   registry->RegisterBooleanPref(prefs::kAdBlockOnlyModeEnabled, false);

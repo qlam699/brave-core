@@ -38,8 +38,12 @@ D:\workspace\ninjabrowser\src\out\Component\brave.exe
 ```
 
 `pnpm run start` is the Brave wrapper around launching the built browser.
-The existing `brave.exe` is from an earlier build and was **not** relaunched
-during the 2026-12-26 documentation pass.
+The website-panel open path, the keep-alive/extension change, the
+unofficial Shields list fallback, the overlay panel layout, and overlay
+resize were built with `pnpm run build` from `src/brave` on 2026-12-26.
+The overlay-resize rebuild succeeded (`chrome.dll` mtime 2026-12-26
+23:22). `unit_tests.exe` and `brave_browser_tests.exe` were still absent
+afterwards, so those tests were not run.
 
 `pnpm run build` is incremental. It still touches `chromium_src` overrides,
 updates branding, and regenerates Ninja files before compiling. After GN is

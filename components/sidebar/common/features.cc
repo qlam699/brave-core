@@ -7,11 +7,10 @@
 
 namespace sidebar::features {
 
-BASE_FEATURE(kSidebarShowAlwaysOnStable,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kSidebarShowAlwaysOnStable, base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kSidebarWebPanel,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+// ninjabrowser opens custom sidebar sites in the web panel by default.
+BASE_FEATURE(kSidebarWebPanel, base::FEATURE_ENABLED_BY_DEFAULT);
 
 const base::FeatureParam<bool> kOpenOneShotLeoPanel{
     &kSidebarShowAlwaysOnStable,
@@ -19,15 +18,15 @@ const base::FeatureParam<bool> kOpenOneShotLeoPanel{
     /*default_value=*/false};
 
 SidebarDefaultMode GetSidebarDefaultMode() {
-   if (base::FeatureList::IsEnabled(kSidebarShowAlwaysOnStable)) {
-     if (kOpenOneShotLeoPanel.Get()) {
-       return SidebarDefaultMode::kOnOneShot;
-     } else {
-       return SidebarDefaultMode::kAlwaysOn;
-     }
-   } else {
-     return SidebarDefaultMode::kOff;
-   }
+  if (base::FeatureList::IsEnabled(kSidebarShowAlwaysOnStable)) {
+    if (kOpenOneShotLeoPanel.Get()) {
+      return SidebarDefaultMode::kOnOneShot;
+    } else {
+      return SidebarDefaultMode::kAlwaysOn;
+    }
+  } else {
+    return SidebarDefaultMode::kOff;
+  }
 }
 
 }  // namespace sidebar::features

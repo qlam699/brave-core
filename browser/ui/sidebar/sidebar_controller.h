@@ -105,7 +105,8 @@ class SidebarController : public SidebarService::Observer,
   // SidebarWebPanelController::CloseWebPanelForShutdown().
   void CloseWebPanelForShutdown();
 
-  // True when `contents` is this window's open web panel.
+  // True when `contents` is this window's web panel tab, including while the
+  // panel UI is hidden and the page is being kept alive.
   bool IsWebPanelTab(const content::WebContents* contents) const;
 
   void SetSidebar(Sidebar& sidebar);

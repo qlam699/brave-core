@@ -253,11 +253,13 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, BraveTalkOpensWebPanel) {
             tab_strip_model->GetActiveWebContents()->GetVisibleURL());
   EXPECT_EQ(talk_index, model()->active_index());
 
-  // Pressing the active item toggles the panel off.
+  // Pressing the active item hides the panel and keeps the live page.
   controller()->OnItemPressed(*talk_index);
-  EXPECT_FALSE(web_panel_controller()->panel_contents());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
+  EXPECT_EQ(panel_contents, web_panel_controller()->panel_contents());
   EXPECT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
-  EXPECT_EQ(1, tab_strip_model->count());
+  EXPECT_EQ(2, tab_strip_model->count());
   EXPECT_FALSE(model()->active_index());
 }
 
@@ -417,8 +419,7 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
       GetBraveMultiContentsView()->GetActiveContentsView()->GetWebContents());
 }
 
-// Dragging the resize area between the contents area and the panel changes
-// the panel's width.
+// Dragging the overlay panel's inner resize area changes the panel's width.
 IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResize) {
   // To prevent item added bubble launching.
   browser()->GetProfile()->GetPrefs()->SetInteger(
@@ -441,19 +442,26 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResize) {
   ASSERT_TRUE(resize_area);
   ASSERT_TRUE(base::test::RunUntil(
       [&]() { return resize_area->GetVisible() && resize_area->width() > 0; }));
+  // Overlay hit-testing needs a layered, pointer-sized strip over the main
+  // contents. The 2px split-view divider is too thin here.
+  EXPECT_TRUE(resize_area->layer());
+  EXPECT_GE(resize_area->width(), 8);
 
   auto* contents_container =
       multi_contents_view->GetActiveContentsContainerView();
 
   auto resize_area_is_between = [&](bool panel_on_left) {
     const int panel_width = multi_contents_view->web_panel_width_for_testing();
-    const auto resize_bounds = resize_area->bounds();
-    return panel_on_left
-               ? (resize_bounds.x() == panel_width &&
-                  resize_bounds.right() == contents_container->bounds().x())
-               : (resize_bounds.x() == contents_container->bounds().right() &&
-                  resize_bounds.right() ==
-                      multi_contents_view->width() - panel_width);
+    const gfx::Rect resize_bounds = views::View::ConvertRectToTarget(
+        resize_area, multi_contents_view, resize_area->GetLocalBounds());
+    return contents_container->width() == multi_contents_view->width() &&
+           (panel_on_left
+                ? (resize_bounds.x() == panel_width &&
+                   resize_bounds.x() > contents_container->bounds().x())
+                : (resize_bounds.right() ==
+                       multi_contents_view->width() - panel_width &&
+                   resize_bounds.right() <
+                       contents_container->bounds().right()));
   };
 
   const bool on_left = IsSidebarUIOnLeft();
@@ -541,11 +549,16 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResizeThenShrinkHost) {
   constexpr int kHostHeight = 800;
   multi_contents_view->SetSize(gfx::Size(kHostWidth, kHostHeight));
 
+  auto resize_bounds_in_host = [&]() {
+    return views::View::ConvertRectToTarget(resize_area, multi_contents_view,
+                                            resize_area->GetLocalBounds());
+  };
+
   // What's on screen, as opposed to the stored width.
   auto displayed_panel_width = [&]() {
-    return on_left
-               ? resize_area->bounds().x()
-               : multi_contents_view->width() - resize_area->bounds().right();
+    const gfx::Rect resize_bounds = resize_bounds_in_host();
+    return on_left ? resize_bounds.x()
+                   : multi_contents_view->width() - resize_bounds.right();
   };
 
   multi_contents_view->OnWebPanelResize(on_left ? kHostWidth : -kHostWidth,
@@ -563,13 +576,16 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResizeThenShrinkHost) {
   // The requested width is kept, but the panel lays out narrower.
   EXPECT_EQ(wide_width, multi_contents_view->web_panel_width_for_testing());
   EXPECT_LT(displayed_panel_width(), wide_width);
-  EXPECT_GE(resize_area->bounds().x(), 0);
-  EXPECT_LE(resize_area->bounds().right(), kShrunkHostWidth);
+  const gfx::Rect shrunk_resize_bounds = resize_bounds_in_host();
+  EXPECT_GE(shrunk_resize_bounds.x(), 0);
+  EXPECT_LE(shrunk_resize_bounds.right(), kShrunkHostWidth);
   EXPECT_GT(contents_container->width(), 0);
+  EXPECT_EQ(contents_container->width(), multi_contents_view->width());
   if (on_left) {
-    EXPECT_EQ(contents_container->bounds().x(), resize_area->bounds().right());
+    EXPECT_EQ(shrunk_resize_bounds.x(), displayed_panel_width());
   } else {
-    EXPECT_EQ(contents_container->width(), resize_area->bounds().x());
+    EXPECT_EQ(shrunk_resize_bounds.right(),
+              multi_contents_view->width() - displayed_panel_width());
   }
 
   // The next gesture starts from the displayed width, not the stored one.
@@ -619,21 +635,28 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelPositionInRTLTest) {
     const auto panel_bounds = panel_contents_view->GetBoundsInScreen();
     const auto contents_bounds = contents_container->GetBoundsInScreen();
     ASSERT_FALSE(panel_bounds.IsEmpty());
+    EXPECT_EQ(contents_container->width(), multi_contents_view->width());
     if (IsSidebarUIOnLeft()) {
-      EXPECT_LE(panel_bounds.right(), contents_bounds.x());
+      EXPECT_EQ(panel_bounds.x(), contents_bounds.x());
+      EXPECT_LT(panel_bounds.right(), contents_bounds.right());
     } else {
-      EXPECT_LE(contents_bounds.right(), panel_bounds.x());
+      EXPECT_EQ(panel_bounds.right(), contents_bounds.right());
+      EXPECT_GT(panel_bounds.x(), contents_bounds.x());
     }
 
-    // The resize area has to stay between the panel and the contents.
+    // The resize area sits on the inner edge of the overlay panel.
+    const gfx::Rect resize_bounds = views::View::ConvertRectToTarget(
+        resize_area, multi_contents_view, resize_area->GetLocalBounds());
     const bool leading =
-        resize_area->bounds().x() < contents_container->bounds().x();
+        resize_bounds.x() <
+        contents_container->bounds().x() + contents_container->width() / 2;
     if (leading) {
-      EXPECT_EQ(resize_area->bounds().right(),
-                contents_container->bounds().x());
+      EXPECT_EQ(resize_bounds.x(),
+                multi_contents_view->web_panel_width_for_testing());
     } else {
-      EXPECT_EQ(resize_area->bounds().x(),
-                contents_container->bounds().right());
+      EXPECT_EQ(resize_bounds.right(),
+                multi_contents_view->width() -
+                    multi_contents_view->web_panel_width_for_testing());
     }
 
     // Dragging away from the edge the panel is docked to widens it.
@@ -695,10 +718,11 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelItemActiveStateTest) {
   EXPECT_EQ(views::InkDropState::HIDDEN, ink_drop_state_at(index_a));
   EXPECT_EQ(views::InkDropState::ACTIVATED, ink_drop_state_at(index_b));
 
-  // Clicking the active web panel item toggles it off.
+  // Clicking the active web panel item hides it and keeps the live page.
   SimulateSidebarItemClickAt(index_b);
   EXPECT_FALSE(model()->active_index());
-  EXPECT_FALSE(web_panel_controller()->panel_contents());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
   EXPECT_EQ(views::InkDropState::HIDDEN, ink_drop_state_at(index_b));
 
   // Closing the panel's pinned tab clears the highlight.
@@ -714,7 +738,8 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelItemActiveStateTest) {
   panel_ui->Show(SidePanelEntryId::kBookmarks);
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return panel_ui->IsSidePanelShowing(); }));
-  EXPECT_FALSE(web_panel_controller()->panel_contents());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
   EXPECT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
   EXPECT_EQ(views::InkDropState::HIDDEN, ink_drop_state_at(index_b));
   const auto side_panel_item_index =
@@ -926,9 +951,36 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, CloseButtonClosesWebPanel) {
   ASSERT_TRUE(base::test::RunUntil(
       [&]() { return !web_panel_controller()->HasOpenPanel(); }));
   EXPECT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
-  EXPECT_EQ(1, tab_model()->count());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
+  EXPECT_EQ(panel_contents, web_panel_controller()->panel_contents());
+  EXPECT_EQ(2, tab_model()->count());
   EXPECT_TRUE(tab_restore_service->entries().empty())
-      << "the web panel's pinned tab is restorable";
+      << "hiding the web panel must not close its tab";
+}
+
+// Closing the panel UI must not unload the page. Reopening the same item
+// reattaches the same WebContents.
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, CloseAndReopenKeepsPanelContents) {
+  OpenWebPanel(GURL(kTestWebPanelURL));
+  auto* panel_contents = web_panel_controller()->panel_contents();
+  ASSERT_TRUE(panel_contents);
+  content::WaitForLoadStopWithoutSuccessCheck(panel_contents);
+  ASSERT_TRUE(content::ExecJs(panel_contents, "window.__nbPanelSession = 7;"));
+
+  const size_t item_index = model()->GetAllSidebarItems().size() - 1;
+  controller()->OnItemPressed(item_index);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return !web_panel_controller()->HasOpenPanel(); }));
+  EXPECT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
+  EXPECT_EQ(panel_contents, web_panel_controller()->panel_contents());
+  EXPECT_EQ(2, tab_model()->count());
+  EXPECT_EQ(7, content::EvalJs(panel_contents, "window.__nbPanelSession"));
+
+  controller()->OnItemPressed(item_index);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(GetBraveMultiContentsView()->IsWebPanelVisible());
+  EXPECT_EQ(panel_contents, web_panel_controller()->panel_contents());
+  EXPECT_EQ(7, content::EvalJs(panel_contents, "window.__nbPanelSession"));
 }
 
 // The side panel must not animate when it swaps with the web panel, as the two
@@ -978,11 +1030,11 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
   ASSERT_TRUE(side_panel->GetVisible());
   // Showing the side panel is what closed the web panel.
   ASSERT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
-  // The panel leaves the screen in that same frame, but its tab is closed from
-  // a posted task. Let that finish, as it would before the next item press
-  // reaches the sidebar.
+  // The panel leaves the screen in that same frame, then the hide finishes
+  // from a posted task. The page stays alive.
   ASSERT_TRUE(base::test::RunUntil(
-      [&]() { return !web_panel_controller()->HasPanelTab(); }));
+      [&]() { return !web_panel_controller()->HasOpenPanel(); }));
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
 
   // Closing on its own animates out and stays on screen meanwhile.
   panel_ui->Close();
@@ -1029,12 +1081,13 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
   // Must not trip TabStripModel's re-entrancy CHECK.
   tab_model()->ActivateTab(first_tab);
 
-  // The panel has to be off screen in the frame the side panel takes its space,
-  // even though its tab is closed from a posted task.
+  // The panel has to be off screen in the frame the side panel takes its space.
+  // The hide finishes from a posted task; the page itself stays alive.
   EXPECT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
 
   EXPECT_TRUE(base::test::RunUntil(
-      [&]() { return !web_panel_controller()->HasPanelTab(); }));
+      [&]() { return !web_panel_controller()->HasOpenPanel(); }));
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
   EXPECT_TRUE(panel_ui->IsSidePanelShowing());
 }
 
@@ -1617,9 +1670,13 @@ class WebPanelAnimationBrowserTest : public WebPanelBrowserTest {
   // zero-width rect for it, and ApplyLayout() skips empty bounds, so the
   // container keeps whatever width it last had.
   int LaidOutPanelWidth() {
-    auto* container = GetBraveMultiContentsView()
-                          ->GetWebPanelContainerForTesting();  // IN-TEST
-    return container && container->GetVisible() ? container->width() : 0;
+    auto* multi_contents_view = GetBraveMultiContentsView();
+    auto* container =
+        multi_contents_view->GetWebPanelContainerForTesting();  // IN-TEST
+    auto* contents =
+        multi_contents_view->GetWebPanelContentsViewForTesting();  // IN-TEST
+    return container && container->GetVisible() && contents ? contents->width()
+                                                            : 0;
   }
 
   int LaidOutContentsWidth() {
@@ -1628,16 +1685,16 @@ class WebPanelAnimationBrowserTest : public WebPanelBrowserTest {
         ->width();
   }
 
-  // The panel, its resize area and the contents must always tile the host
-  // exactly, on every frame of the animation.
+  // Overlay: contents keep the full host width on every animation frame, and
+  // the panel strip stays inside that host.
   void ExpectStripTilesHost(const base::Location& location = FROM_HERE) {
     SCOPED_TRACE(location.ToString());
     auto* multi_contents_view = GetBraveMultiContentsView();
     auto* resize_area =
         multi_contents_view->web_panel_resize_area_for_testing();  // IN-TEST
-    EXPECT_EQ(
-        multi_contents_view->width(),
-        LaidOutPanelWidth() + resize_area->width() + LaidOutContentsWidth());
+    EXPECT_EQ(multi_contents_view->width(), LaidOutContentsWidth());
+    EXPECT_LE(LaidOutPanelWidth() + resize_area->width(),
+              multi_contents_view->width());
   }
 
  private:
@@ -1685,7 +1742,8 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest, OpenGrowsTheStrip) {
 }
 
 // The panel's tab outlives the close motion, so the page stays on screen while
-// the strip collapses instead of the panel emptying first.
+// the strip collapses instead of the panel emptying first. After the motion
+// the page stays alive off screen.
 IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest, CloseKeepsTabUntilTheEnd) {
   OpenWebPanel(GURL(kTestWebPanelURL));
   FinishAnimation();
@@ -1712,15 +1770,17 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest, CloseKeepsTabUntilTheEnd) {
   EXPECT_GT(LaidOutPanelWidth(), 0);
   ExpectStripTilesHost();
 
-  // The tab only goes away once the strip has finished collapsing.
+  // The strip finishes collapsing, but the page stays alive off screen.
   FinishAnimation();
   EXPECT_FALSE(multi_contents_view->IsWebPanelVisible());
-  EXPECT_FALSE(web_panel_controller()->HasPanelTab());
-  EXPECT_EQ(tab_count - 1, tab_model()->count());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
+  EXPECT_EQ(panel_contents, web_panel_controller()->panel_contents());
+  EXPECT_EQ(tab_count, tab_model()->count());
 
   RunScheduledLayouts();
   EXPECT_EQ(multi_contents_view->width(), LaidOutContentsWidth())
-      << "the contents area should have taken the strip's width back";
+      << "the contents area should still fill the host";
 }
 
 // The mini toolbar's close button collapses the strip just like toggling the
@@ -1749,8 +1809,9 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest,
 
   FinishAnimation();
   EXPECT_FALSE(multi_contents_view->IsWebPanelVisible());
-  EXPECT_FALSE(web_panel_controller()->HasPanelTab());
-  EXPECT_EQ(tab_count - 1, tab_model()->count());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
+  EXPECT_EQ(tab_count, tab_model()->count());
 }
 
 // Pressing the item again mid-close keeps the same tab and reverses the
@@ -1857,14 +1918,15 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest,
   EXPECT_FALSE(multi_contents_view->IsWebPanelVisible());
   EXPECT_EQ(SidePanel::State::kOpen, side_panel->state());
 
-  // The panel leaves the screen in the same frame, but its tab is closed from
-  // a posted task.
+  // The panel leaves the screen in the same frame, then the hide finishes
+  // from a posted task. The page stays alive.
   EXPECT_TRUE(base::test::RunUntil(
-      [&]() { return !web_panel_controller()->HasPanelTab(); }));
+      [&]() { return !web_panel_controller()->HasOpenPanel(); }));
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
 
   RunScheduledLayouts();
   EXPECT_EQ(multi_contents_view->width(), LaidOutContentsWidth())
-      << "the contents area should have taken the strip's width back";
+      << "the contents area should still fill the host";
 }
 
 // A side panel opening while the web panel is already animating closed still
@@ -1889,11 +1951,12 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest,
   EXPECT_EQ(SidePanel::State::kOpen, GetSidePanel()->state())
       << "the side panel should not animate in over the closing web panel";
   EXPECT_TRUE(base::test::RunUntil(
-      [&]() { return !web_panel_controller()->HasPanelTab(); }));
+      [&]() { return !web_panel_controller()->HasOpenPanel(); }));
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
 
   RunScheduledLayouts();
   EXPECT_EQ(multi_contents_view->width(), LaidOutContentsWidth())
-      << "the contents area should have taken the strip's width back";
+      << "the contents area should still fill the host";
 }
 
 // The panel's tab can go away on its own mid-close. The strip has to collapse
@@ -1925,7 +1988,7 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest,
   EXPECT_FALSE(web_panel_controller()->HasPanelTab());
   RunScheduledLayouts();
   EXPECT_EQ(multi_contents_view->width(), LaidOutContentsWidth())
-      << "the contents area should have taken the strip's width back";
+      << "the contents area should still fill the host";
 
   // The abandoned motion must not leave a part-closed width behind, or this
   // open would start part-done - or skip its animation entirely.
@@ -1986,7 +2049,8 @@ IN_PROC_BROWSER_TEST_F(WebPanelAnimationBrowserTest,
   controller()->OnItemPressed(item_index);
   EXPECT_FALSE(IsPanelAnimating());
   EXPECT_FALSE(multi_contents_view->IsWebPanelVisible());
-  EXPECT_FALSE(web_panel_controller()->HasPanelTab());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
 }
 
 // Covers the rule that the panel's tab must never join a split view. It's a

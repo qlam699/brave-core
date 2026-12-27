@@ -4,12 +4,19 @@ Last updated: 2026-12-26.
 
 Status key: `todo` / `doing` / `done` / `blocked`.
 
-MVP is **not implemented**. Inspection and planning are done. Product code
-has not been changed for ninjabrowser.
+MVP is **not implemented**. Phase 0, Phase 1, the website-panel open path,
+web-panel keep-alive / extension support, panel Shields parity, overlay
+layout, and overlay resize are done. Sidebar website items open in the Brave
+web panel as a floating overlay. The inner edge of that overlay can be
+dragged to make the panel wider or narrower. Closing that panel hides the UI
+and keeps the page, media, and extension scripts alive. The panel uses the
+same Shields/adblock path as the main tab.
 
 ## Current next action
 
-Phase 0 is complete. D1 and D2 are confirmed. Start Phase 1 when asked.
+Website items open as a resizable overlay web panel, survive close/reopen,
+and block ads the same way as the main tab on this build. Phase 2 vertical
+tabs is still todo. Start the next unfinished phase when asked.
 
 ## Phase 0 — inspect and remember
 
@@ -26,9 +33,9 @@ Reuse `SidebarContainerView` / `SidebarController`. Do not write a new sidebar.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 1.1 | Confirm collapse and left/right alignment still work on this build | todo |
-| 1.2 | Keep show options `kShowAlways` / `kShowOnMouseOver` / `kShowNever` | todo |
-| 1.3 | No second sidebar implementation | todo |
+| 1.1 | Confirm collapse and left/right alignment still work on this build | done — relaunched `src/out/Component/brave.exe` on 2026-12-26. Default LTR sidebar is on the right. `side_panel.is_right_aligned=false` moved the rail to the left. `kShowNever` and unhovered `kShowOnMouseOver` hid the rail; left-edge hover showed it again. |
+| 1.2 | Keep show options `kShowAlways` / `kShowOnMouseOver` / `kShowNever` | done — `ShowSidebarOption` still uses 0 / 1 / 3. Settings context menu still offers Always / Mouse over / Never. All three options were exercised on this build. |
+| 1.3 | No second sidebar implementation | done — `BraveBrowserView` still creates one `SidebarContainerView`. No ninjabrowser sidebar was added. |
 
 ## Phase 2 — vertical tabs
 
@@ -44,10 +51,12 @@ Depends on D1.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 3.1 | Enable `kSidebarWebPanel` for ninjabrowser | todo — D1 confirmed |
-| 3.2 | Add one configurable web-panel item | todo |
-| 3.3 | Load it through `SidebarWebPanelController` | todo |
-| 3.4 | Keep `WebPanelMarker` attached before tab insertion | todo |
+| 3.1 | Enable `kSidebarWebPanel` for ninjabrowser | done — `kSidebarWebPanel` is `FEATURE_ENABLED_BY_DEFAULT`. Existing custom tab items are migrated once to panel items. |
+| 3.2 | Add one configurable web-panel item | done — adding the current tab now stores a web-panel item with that URL. N1 default URL is still unset; no site is seeded automatically. |
+| 3.3 | Load it through `SidebarWebPanelController` | done — rebuilt `brave.exe` opened `https://example.com/` in the panel. Main tab stayed `about:blank`. |
+| 3.4 | Keep `WebPanelMarker` attached before tab insertion | done — existing `OpenWebPanel()` still attaches `WebPanelMarker` before `Navigate()`. |
+| 3.5 | Block ads in the web panel the same way as the main tab | done — panel `WebContents` already uses the tab Shields path. This unofficial Component build could not load the official filter-list catalog (`BRAVE_SERVICES_KEY` empty, component updater HTTP 403), so both surfaces had empty engines. Fallback now seeds public lists, downloads `resources.json`, and opens catalog gates if the catalog stays empty. Live check on 2026-12-26: additional engine 129,017 network filters; `ads.html` showed `script=blocked fetch=blocked` on both the main tab and the web panel. |
+| 3.6 | Open the web panel as a floating overlay over the main content | done — `BraveMultiContentsView` keeps the main contents at full host width and lays the panel plus resize area on top. Live check on 2026-12-26: main tab `innerWidth=1224` with the overlay open, panel `innerWidth=396`; after close the main tab was `innerWidth=1230`. |
 
 ## Phase 4 — panel controls
 
@@ -63,10 +72,10 @@ Depends on D2.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 5.1 | Keep using `WebPanelResizeArea` | todo |
+| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer, and is 8px wide. Live check on 2026-12-26: dragging the inner edge changed panel `innerWidth` 396 → 467 → 378 while the main tab stayed `innerWidth=1224`. |
 | 5.2 | Preserve keyboard focus/navigation with existing helpers | todo |
-| 5.3 | Collapse/hide must not recreate the page | todo — D2 confirmed |
-| 5.4 | Full close still needs explicit cleanup of the panel tab/`WebContents` | todo |
+| 5.3 | Collapse/hide must not recreate the page | done — UI close/toggle hides the panel and reuses the same `WebContents`. Live check on 2026-12-26: panel session stayed `7` across close/reopen, and panel audio kept running while hidden. |
+| 5.4 | Full close still needs explicit cleanup of the panel tab/`WebContents` | done — UI close hides. `DestroyWebPanel()` / URL replace / item no longer web-panel / pinned-tab close / shutdown still remove the tab and `WebContents`. |
 
 ## Phase 6 — containers
 

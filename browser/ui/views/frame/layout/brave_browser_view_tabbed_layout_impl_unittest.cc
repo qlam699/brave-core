@@ -167,9 +167,8 @@ class DistinctCornerRadiiLayoutProvider : public BraveLayoutProvider {
 
 // A layout with rounded corners on, a web panel on the given side, and no
 // other UI: the default `BrowserViewLayoutViews` has no sidebar container,
-// side panel or vertical tab strip host, so the web panel is the only thing
-// beside the contents and every corner it does not touch must stay at the
-// window radius.
+// side panel or vertical tab strip host. The overlay panel does not change
+// the contents' window-facing corners.
 std::unique_ptr<BraveBrowserViewTabbedLayoutImpl> CreateLayoutWithWebPanel(
     bool panel_visible,
     bool panel_on_left) {
@@ -818,10 +817,11 @@ TEST(BraveBrowserViewTabbedLayoutImplTest,
 // ---------------------------------------------------------------------------
 // Web panel corner radii
 //
-// The contents and the open panel share one edge, which both round with the
-// smaller border radius; their outer edges still meet the window frame and
-// keep the window radius. These run against a layout provider whose two radii
-// differ, so a radius landing on the wrong edge is detectable.
+// The overlay panel sits on top of the contents, so the contents keep the
+// window radius on every edge. The panel still rounds its contents-facing
+// edge with the smaller border radius. These run against a layout provider
+// whose two radii differ, so a radius landing on the wrong edge is
+// detectable.
 // ---------------------------------------------------------------------------
 
 TEST(BraveBrowserViewTabbedLayoutImplTest,
@@ -830,9 +830,8 @@ TEST(BraveBrowserViewTabbedLayoutImplTest,
   auto layout =
       CreateLayoutWithWebPanel(/*panel_visible=*/true, /*panel_on_left=*/true);
 
-  constexpr float kBorder = DistinctCornerRadiiLayoutProvider::kBorder;
   constexpr float kWindow = DistinctCornerRadiiLayoutProvider::kWindowCorner;
-  EXPECT_EQ(gfx::RoundedCornersF(kBorder, kWindow, kWindow, kBorder),
+  EXPECT_EQ(gfx::RoundedCornersF(kWindow),
             layout->CalculateContentsCornerRadiiForTesting());
 }
 
@@ -842,9 +841,8 @@ TEST(BraveBrowserViewTabbedLayoutImplTest,
   auto layout =
       CreateLayoutWithWebPanel(/*panel_visible=*/true, /*panel_on_left=*/false);
 
-  constexpr float kBorder = DistinctCornerRadiiLayoutProvider::kBorder;
   constexpr float kWindow = DistinctCornerRadiiLayoutProvider::kWindowCorner;
-  EXPECT_EQ(gfx::RoundedCornersF(kWindow, kBorder, kBorder, kWindow),
+  EXPECT_EQ(gfx::RoundedCornersF(kWindow),
             layout->CalculateContentsCornerRadiiForTesting());
 }
 

@@ -17,6 +17,7 @@
 #include "brave/browser/ui/tabs/public/web_panel_marker.h"
 #include "brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -28,7 +29,13 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
+#include "extensions/buildflags/buildflags.h"
 #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
+
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+#include "extensions/browser/view_type_utils.h"
+#include "extensions/common/mojom/view_type.mojom.h"
+#endif
 
 namespace sidebar {
 
@@ -94,13 +101,19 @@ void SidebarWebPanelController::ToggleWebPanel(const SidebarItem& item,
     return;
   }
 
+  // Reopening the same URL reuses the live page instead of loading it again.
+  if (state_ == State::kHidden && same_url) {
+    ShowHiddenPanel(item, /*animate=*/!suppress_animations);
+    return;
+  }
+
   // Either a cold open, or one panel replacing another - including when the
   // item is the same but its url changed. Only a cold open that isn't taking
   // over the side panel's space animates; in every other case the strip is
   // already the width it will end up at.
-  const bool had_panel = HasPanelTab();
+  const bool had_panel_on_screen = IsWebPanelOnScreen();
   CloseWebPanelImmediately();
-  OpenWebPanel(item, /*animate=*/!had_panel && !suppress_animations);
+  OpenWebPanel(item, /*animate=*/!had_panel_on_screen && !suppress_animations);
 }
 
 bool SidebarWebPanelController::HasOpenPanel() const {
@@ -109,6 +122,10 @@ bool SidebarWebPanelController::HasOpenPanel() const {
 
 bool SidebarWebPanelController::HasPanelTab() const {
   return !!panel_contents_;
+}
+
+bool SidebarWebPanelController::IsWebPanelOnScreen() const {
+  return HasPanelTab() && (state_ == State::kOpen || state_ == State::kClosing);
 }
 
 void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
@@ -152,6 +169,7 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
   panel_item_ = item;
   state_ = State::kOpen;
   GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
+  PreparePanelContentsForDisplay();
 
   // Navigate() skips loading `url` when `contents_to_insert` is set, so start
   // the load here. It has to happen after Navigate() inserted the contents: a
@@ -160,6 +178,59 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
   // client, WebUI embedding context) which only the insertion provides.
   panel_contents_->GetController().LoadURLWithParams(load_url_params);
   web_panel_state_changed_.Run();
+}
+
+void SidebarWebPanelController::ShowHiddenPanel(const SidebarItem& item,
+                                                bool animate) {
+  CHECK(panel_contents_);
+  CHECK_EQ(state_, State::kHidden);
+
+  ReleaseHiddenPanelKeepAlive();
+  const bool user_agent_changed =
+      panel_item_.use_mobile_user_agent != item.use_mobile_user_agent;
+  panel_item_ = item;
+  state_ = State::kOpen;
+  GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
+  PreparePanelContentsForDisplay();
+  if (user_agent_changed) {
+    ReapplyUserAgent(item);
+  }
+  web_panel_state_changed_.Run();
+}
+
+void SidebarWebPanelController::PreparePanelContentsForDisplay() {
+  CHECK(panel_contents_);
+
+  // The panel is inserted as a background tab, so Chromium would otherwise
+  // leave it hidden. Extensions, hover, and media all need a shown page.
+  panel_contents_->WasShown();
+
+  if (auto* lifecycle =
+          resource_coordinator::TabLifecycleUnitExternal::FromWebContents(
+              panel_contents_)) {
+    lifecycle->SetAutoDiscardable(false);
+  }
+
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+  // Content scripts only run in tab contents. TabFeatures sets this on
+  // insertion; keep it explicit so a later navigation still sees a tab.
+  if (extensions::GetViewType(panel_contents_) ==
+      extensions::mojom::ViewType::kInvalid) {
+    extensions::SetViewType(panel_contents_,
+                            extensions::mojom::ViewType::kTabContents);
+  }
+#endif
+}
+
+void SidebarWebPanelController::KeepHiddenPanelAlive() {
+  if (!panel_contents_ || keep_page_visible_) {
+    return;
+  }
+  keep_page_visible_ = panel_contents_->KeepPageVisible();
+}
+
+void SidebarWebPanelController::ReleaseHiddenPanelKeepAlive() {
+  keep_page_visible_.RunAndReset();
 }
 
 void SidebarWebPanelController::ReapplyUserAgent(const SidebarItem& item) {
@@ -195,20 +266,21 @@ bool SidebarWebPanelController::IsWebPanelMuted() const {
 
 void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
   if (suppress_animations) {
+    if (!HasOpenPanel() && state_ != State::kClosing) {
+      return;
+    }
+
     state_ = State::kClosing;
 
     // The side panel takes this space in the same frame, so the panel has to be
-    // off screen before this returns. Only the tab close can wait.
+    // off screen before this returns. Finishing the hide can wait.
     GetMultiContentsView()->SetWebPanelContents(nullptr);
 
     // When CloseWebPanel() is invoked in a TabStripModel's notification,
-    // Calling FinishClose() would re-enter the TabStripModel's mutation API -
-    // which is forbidden by re-entrance guard. This typically happens when a
-    // contextual side panel shows up due to tab activation and closes web
-    // panel. So we should not call FinishClose() in this callstack and post
-    // task.
+    // finishing hide from this callstack is still safe because the tab stays,
+    // but posting keeps the same ordering as the previous close path.
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(&SidebarWebPanelController::FinishClose,
+        FROM_HERE, base::BindOnce(&SidebarWebPanelController::FinishHide,
                                   weak_factory_.GetWeakPtr()));
     return;
   }
@@ -219,7 +291,7 @@ void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
 
   state_ = State::kClosing;
   if (GetMultiContentsView()->StartWebPanelCloseAnimation(
-          base::BindOnce(&SidebarWebPanelController::FinishClose,
+          base::BindOnce(&SidebarWebPanelController::FinishHide,
                          weak_factory_.GetWeakPtr()))) {
     // The panel is on its way out, so stop presenting it as active while it
     // animates.
@@ -227,7 +299,7 @@ void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
     return;
   }
 
-  FinishClose();
+  FinishHide();
 }
 
 void SidebarWebPanelController::CloseWebPanelImmediately() {
@@ -237,26 +309,37 @@ void SidebarWebPanelController::CloseWebPanelImmediately() {
 
   state_ = State::kClosing;
   GetMultiContentsView()->ResetWebPanelAnimation();
-  FinishClose();
+  GetMultiContentsView()->SetWebPanelContents(nullptr);
+  ReleaseHiddenPanelKeepAlive();
+  chrome::CloseWebContents(browser_view_->browser(), panel_contents_, false);
 }
 
-void SidebarWebPanelController::FinishClose() {
+void SidebarWebPanelController::DestroyWebPanel() {
+  CloseWebPanelImmediately();
+}
+
+void SidebarWebPanelController::FinishHide() {
   // The tab may already be gone - closed from the tab strip, or taken by
   // shutdown, while the animation was still running.
   if (state_ != State::kClosing || !panel_contents_) {
     return;
   }
 
-  chrome::CloseWebContents(browser_view_->browser(), panel_contents_, false);
+  GetMultiContentsView()->SetWebPanelContents(nullptr);
+  state_ = State::kHidden;
+  KeepHiddenPanelAlive();
+  web_panel_state_changed_.Run();
 }
 
 void SidebarWebPanelController::CloseWebPanelForShutdown() {
-  // Deliberately HasPanelTab(), not HasOpenPanel(): a panel animating closed
-  // still has its tab in the strip, and leaving it there would both restore it
-  // next launch and trip the destructor's CHECK.
+  // Deliberately HasPanelTab(), not HasOpenPanel(): a hidden or animating
+  // panel still has its tab in the strip, and leaving it there would both
+  // restore it next launch and trip the destructor's CHECK.
   if (!HasPanelTab()) {
     return;
   }
+
+  ReleaseHiddenPanelKeepAlive();
 
   // chrome::CloseWebContents() hands the tab to the renderer whenever any frame
   // of the panel page has a beforeunload, unload, pagehide or visibilitychange
@@ -274,6 +357,7 @@ void SidebarWebPanelController::CloseWebPanelForShutdown() {
 
 void SidebarWebPanelController::ClearPanelState() {
   state_ = State::kClosed;
+  ReleaseHiddenPanelKeepAlive();
   GetMultiContentsView()->SetWebPanelContents(nullptr);
   panel_contents_ = nullptr;
   panel_item_ = sidebar::SidebarItem();

@@ -28,8 +28,9 @@ For a normal tabbed window with sidebar support:
 
 1. `BraveBrowserView` creates `SidebarContainerView`.
 2. Layout is `BraveBrowserViewTabbedLayoutImpl`.
-3. Horizontal order is: vertical tabs, sidebar, side panel / web panel,
-   then page contents. Left/right alignment can flip this.
+3. Horizontal order is: vertical tabs, sidebar, side panel, then page
+   contents. Left/right alignment can flip this. The website panel overlays
+   the page contents and does not take a layout column.
 
 Sidebar alignment pref: Chromium `prefs::kSidePanelHorizontalAlignment`
 (`side_panel.is_right_aligned`). `true` means the panel/sidebar is on the
@@ -73,6 +74,24 @@ Current built-in types include Talk, Wallet, Bookmarks, Reading List,
 Playlist, Chat UI, News. Adding a built-in item requires a new unused
 `BuiltInItemType` value; never renumber existing ids.
 
+Phase 1 runtime check on 2026-12-26, using
+`src/out/Component/brave.exe` and an isolated profile:
+
+- Default LTR launch showed the sidebar rail on the right.
+- Setting `side_panel.is_right_aligned` to `false` moved that same rail
+  to the left.
+- `brave.sidebar.sidebar_show_option=3` (`kShowNever`) hid the rail and
+  showed the toolbar `Show sidebar` button.
+- `sidebar_show_option=1` (`kShowOnMouseOver`) hid the rail until the
+  pointer entered the left hot corner, then hid it again after the
+  pointer left.
+- The settings context menu in `sidebar_control_view.cc` still lists
+  Always, Mouse over, and Never, plus move left/right.
+
+`brave_browser_tests.exe` / `browser_tests.exe` were not present in
+`src/out/Component`, so `HideSidebarUITest` and `SidebarRightSideTest`
+were not run.
+
 ## Vertical tabs
 
 Brave and upstream Chromium vertical tabs currently coexist. MVP must use
@@ -110,13 +129,20 @@ These are different surfaces that share the same window space.
 Feature flag:
 
 - File: `brave/components/sidebar/common/features.cc`
-- `BASE_FEATURE(kSidebarWebPanel, FEATURE_DISABLED_BY_DEFAULT)`
+- `BASE_FEATURE(kSidebarWebPanel, FEATURE_ENABLED_BY_DEFAULT)`
 - about:flags name: `sidebar-web-panel`
 
 When the feature is off, a stored web-panel item opens as a tab
 (`SidebarItem::is_web_panel_type()`).
 
-## Website panel lifecycle (current Brave behavior)
+ninjabrowser default: custom website items added from the current tab are
+stored with `open_in_panel=true`. On first profile start with the feature
+on, `SidebarServiceFactory` converts older custom tab items to panel items
+and sets `brave.sidebar.custom_web_items_migrated_to_panel`. A later
+"Open in tab" choice is kept. Built-in side-panel items such as Bookmarks,
+Leo, and Reading List still open in the Chromium/Brave side panel.
+
+## Website panel lifecycle (current ninjabrowser behavior)
 
 Controller: `sidebar::SidebarWebPanelController`.
 
@@ -125,21 +151,80 @@ Open path:
 1. User clicks a web-panel sidebar item.
 2. `SidebarController::OnItemPressed()` closes any side panel without
    animation, then `ToggleWebPanel()`.
-3. `OpenWebPanel()` creates a `WebContents` for the current profile.
+3. A cold `OpenWebPanel()` creates a `WebContents` for the current profile.
 4. `WebPanelMarker` is attached **before** tab-strip insertion.
 5. The contents are inserted as a pinned background tab at index 0.
-6. `BraveMultiContentsView::SetWebPanelContents()` shows them beside the
-   main page.
-7. The URL is loaded with `NavigationController::LoadURLWithParams()`.
+6. `BraveMultiContentsView::SetWebPanelContents()` shows them as an overlay
+   on top of the main page. The main contents keep their full width.
+7. `PreparePanelContentsForDisplay()` calls `WasShown()`, turns off
+   auto-discard, and keeps the extension view type as tab contents.
+8. The URL is loaded with `NavigationController::LoadURLWithParams()`.
+
+Hide / reopen path:
+
+- UI close, item toggle, and side-panel swap call `CloseWebPanel()`. That
+  hides the panel and moves the controller to `kHidden`. The pinned tab and
+  `WebContents` stay in the strip.
+- While hidden, `WebContents::KeepPageVisible()` is held so media and
+  timers keep running. Auto-discard stays off.
+- Reopening the same URL calls `ShowHiddenPanel()` and reuses that live
+  page. In-page session state is not reloaded.
+- Opening a different URL, or the same item after its URL changed, calls
+  `CloseWebPanelImmediately()` and then `OpenWebPanel()`.
+
+Destroy path:
+
+- `DestroyWebPanel()` / `CloseWebPanelImmediately()` close the panel tab
+  with `chrome::CloseWebContents`.
+- Switching a live panel item away from web-panel type also destroys it.
+- Closing the pinned panel tab from the strip clears panel state.
+- Shutdown uses `CloseWebPanelForShutdown()`, which detaches synchronously
+  and skips unload handlers. A hidden panel is still removed there.
+- `HasOpenPanel()` is true only while the panel UI is open. `HasPanelTab()`
+  stays true while the hidden keep-alive tab remains.
+  `IsWebPanelOnScreen()` is true only while the panel occupies side-panel
+  space, so a hidden panel does not block side-panel open animation.
+- `WebPanelMarker` and `SidebarController::IsWebPanelTab()` stay attached
+  while the page is hidden, so session restore and shared pinned-tab
+  tracking still skip that tab.
+- Mid-close re-click of the same URL can reverse the close animation and
+  keep the existing tab.
+
+Shields / ad blocking:
+
+- The panel is an ordinary tab `WebContents`, so Shields and ad blocking
+  attach through the same tab path as the main page. No Shields code keys
+  off `WebPanelMarker`.
+- Live check on 2026-12-26: `http://127.0.0.1:8766/ads.html` blocked
+  `pagead2.googlesyndication.com` and `googleads.g.doubleclick.net` on both
+  the main tab and the open web panel
+  (`script=blocked fetch=blocked`).
+- This Component build has an empty `BRAVE_SERVICES_KEY`, so the official
+  filter-list catalog component update fails with HTTP 403. Unofficial
+  fallback seeds public EasyList / uBlock / Brave unbreak / ABPVN
+  subscriptions once, downloads Brave `resources.json` into the profile
+  `AdblockFallback` directory, and opens the DAT-cache catalog gates after
+  2 seconds if the catalog stays empty. After that load, `chrome://adblock-internals`
+  showed 129,017 additional-engine network filters.
+
+Extensions:
+
+- The panel is an ordinary tab `WebContents`. Content scripts inject the
+  same way they do on a normal tab.
+- `PreparePanelContentsForDisplay()` forces `WasShown()` because the panel
+  is inserted as a background tab, and it sets
+  `extensions::mojom::ViewType::kTabContents` when the view type is still
+  invalid.
+- Live check on 2026-12-26: a hover content script set
+  `data-nb-hover-ready` on the panel page and recorded `hover-target` on
+  mouseover inside the open panel.
 
 Important current facts:
 
 - The panel uses the profile's default storage partition.
   `OpenWebPanel()` does **not** set a container / storage partition.
-- Closing the panel closes the panel tab (`chrome::CloseWebContents`).
-- Reopening creates a **new** `WebContents` and loads the item URL again.
-- Mid-close re-click of the same URL can reverse the close animation and
-  keep the existing tab.
+- Closing the panel UI hides the page. It does not unload it.
+- Reopening the same URL shows the existing `WebContents`.
 - Shutdown uses `CloseWebPanelForShutdown()`, which detaches synchronously
   and skips unload handlers.
 - `WebPanelMarker` keeps the pinned panel tab out of shared pinned-tab
@@ -147,13 +232,26 @@ Important current facts:
 
 Mini toolbar: `BraveMultiContentsViewMiniToolbar` with `Style::kWebPanel`.
 It currently shows favicon, domain, and close. Close goes through
-`SidebarWebPanelController::CloseWebPanel()`. Back / forward / reload are
-**not** on the panel toolbar. "Open in tab" is a sidebar item context-menu
-action, not a panel toolbar button.
+`SidebarWebPanelController::CloseWebPanel()` and hides the panel while
+keeping the page. Back / forward / reload are **not** on the panel
+toolbar. "Open in tab" is a sidebar item context-menu action, not a panel
+toolbar button.
 
-Resize: `WebPanelResizeArea` inside
+Resize: `WebPanelResizeArea` in
 `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.cc`.
-Width lives on `BraveMultiContentsView::web_panel_width_`.
+The handle is a child of `BraveContentsContainerView` for the web panel, not
+a sibling of the main contents. It paints to a compositor layer, is 8px
+wide, and sits on the panel's inner edge. Width lives on
+`BraveMultiContentsView::web_panel_width_`. Dragging the handle changes only
+the overlay width. The main contents stay full width.
+
+Live check on 2026-12-26: with the overlay open, the main tab stayed
+`innerWidth=1224`. The default panel was `innerWidth=396`. Dragging the
+inner edge left widened the panel to `innerWidth=467`; dragging it right
+narrowed the panel to `innerWidth=378`. The hover cursor on that edge was
+the horizontal resize cursor. Closing the panel left the main tab at
+`innerWidth=1230`. The orange full-width test bar on the main page remained
+visible beside the overlay.
 
 Focus helpers: `IsWebPanelRelatedFocusChange()` in
 `brave/browser/ui/sidebar/sidebar_utils.cc`.
@@ -219,9 +317,12 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 
 ## Known MVP gaps in current Brave behavior
 
-1. `kSidebarWebPanel` is off by default.
-2. Closing the panel destroys the page; reopen reloads.
-3. Panel mini toolbar lacks back / forward / reload / open-in-tab buttons.
-4. New panel `WebContents` is not created with a chosen container.
-5. Optional Brave features are still compiled in.
-6. This session has not rebuilt or relaunched `brave.exe` after inspection.
+1. `kSidebarWebPanel` is now on by default for ninjabrowser.
+2. Panel mini toolbar lacks back / forward / reload / open-in-tab buttons.
+3. New panel `WebContents` is not created with a chosen container.
+4. Optional Brave features are still compiled in.
+5. Phase 5.2 focus helpers are still the existing Brave implementation and
+   have not had a dedicated ninjabrowser pass.
+6. Overlay resize used `pnpm run build` on 2026-12-26. `unit_tests.exe` and
+   `brave_browser_tests.exe` were still absent, so the updated browser tests
+   were not run.

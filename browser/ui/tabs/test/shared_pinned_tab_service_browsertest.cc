@@ -984,10 +984,11 @@ IN_PROC_BROWSER_TEST_F(SharedPinnedTabServiceWithWebPanelBrowserTest,
   controller->GetWebPanelController()->CloseWebPanel(
       /* suppress_animations= */ true);
   WaitUntil(base::BindLambdaForTesting(
-      [&]() { return !controller->GetWebPanelController()->HasPanelTab(); }));
+      [&]() { return !controller->GetWebPanelController()->HasOpenPanel(); }));
 
-  EXPECT_EQ(1, tab_strip_model_1->IndexOfFirstNonPinnedTab())
-      << "only the real pinned tab should remain";
+  EXPECT_TRUE(controller->GetWebPanelController()->HasPanelTab());
+  EXPECT_EQ(2, tab_strip_model_1->IndexOfFirstNonPinnedTab())
+      << "the hidden panel tab stays pinned beside the user's pinned tab";
   EXPECT_EQ(2, tab_strip_model_2->count())
       << "closing the panel must not have touched pinned_tab_data_";
 }

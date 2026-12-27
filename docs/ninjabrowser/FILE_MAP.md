@@ -49,6 +49,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Panel controller | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` |
 | Hidden pinned-tab marker | `brave/browser/ui/tabs/public/web_panel_marker.h` |
 | Multi-contents host / resize | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h` `.cc` |
+| Panel container / resize handle layout | `brave/browser/ui/views/frame/split_view/brave_contents_container_view.h` `.cc` |
 | Panel mini toolbar | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h` `.cc` |
 | Panel animations | `brave/browser/ui/views/animations/web_panel_animations.h` |
 | about:flags entry | `brave/browser/about_flags.cc` (`sidebar-web-panel`) |
@@ -74,6 +75,19 @@ Open these files first. Paths are under `src/` unless noted.
 | Runtime feature | `brave/components/containers/core/common/features.h` `.cc` |
 | Inherit storage partition | `brave/browser/containers/containers_navigator_utils.h` `.cc` |
 | Chromium navigator overlay | `brave/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc` |
+
+## Shields / ad blocking
+
+| Concern | Path |
+| --- | --- |
+| Adblock service | `brave/components/brave_shields/core/browser/ad_block_service.h` `.cc` |
+| Catalog / DAT gates | `brave/components/brave_shields/core/browser/ad_block_component_service_manager.h` `.cc` |
+| Custom list subscriptions | `brave/components/brave_shields/core/browser/ad_block_subscription_service_manager.h` `.cc` |
+| Subscription downloads | `brave/components/brave_shields/core/browser/ad_block_subscription_download_manager.cc` |
+| Default resources | `brave/components/brave_shields/core/browser/ad_block_default_resource_provider.h` `.cc` |
+| Shield pref names | `brave/components/brave_shields/core/common/pref_names.h` |
+| Fallback list/resource constants | `brave/components/brave_shields/core/common/brave_shield_constants.h` |
+| Tab Shields attach | `brave/browser/brave_tab_helpers.cc`, `brave/browser/brave_tab_features.cc` |
 
 ## Optional features / P3A / GN
 

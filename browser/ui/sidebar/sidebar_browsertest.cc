@@ -884,30 +884,54 @@ IN_PROC_BROWSER_TEST_P(SidebarBrowserWithWebPanelTest, WebPanelTest) {
   EXPECT_GT(GetBraveMultiContentsView()->GetWebPanelWidth(), 0);
   GetBraveMultiContentsView()->InvalidateLayout();
   ASSERT_TRUE(base::test::RunUntil([&]() {
-    return contents_container_view_for_web_panel->width() ==
+    return contents_container_view_for_web_panel->contents_view()->width() ==
            GetBraveMultiContentsView()->web_panel_width_for_testing();
   }));
-  // The resize area sits between the contents area and the panel.
-  const int resize_area_width =
-      GetBraveMultiContentsView()->web_panel_resize_area_for_testing()->width();
-  gfx::Point expected_panel_origin = GetBraveMultiContentsView()
-                                         ->GetActiveContentsContainerView()
-                                         ->bounds()
-                                         .top_right();
-  expected_panel_origin.Offset(resize_area_width, 0);
-  EXPECT_EQ(contents_container_view_for_web_panel->bounds().origin(),
-            expected_panel_origin);
+  // Overlay: contents keep the full host width, and the panel sits on top of
+  // the trailing edge with the resize area on its inner side.
+  auto* resize_area =
+      GetBraveMultiContentsView()->web_panel_resize_area_for_testing();
+  const int resize_area_width = resize_area->width();
+  auto* contents_container =
+      GetBraveMultiContentsView()->GetActiveContentsContainerView();
+  EXPECT_EQ(GetBraveMultiContentsView()->width(), contents_container->width());
+  EXPECT_EQ(contents_container->bounds().right(),
+            GetBraveMultiContentsView()->width());
+  EXPECT_EQ(contents_container_view_for_web_panel->bounds().right(),
+            GetBraveMultiContentsView()->width());
+  EXPECT_EQ(
+      views::View::ConvertRectToTarget(resize_area, GetBraveMultiContentsView(),
+                                       resize_area->GetLocalBounds())
+          .x(),
+      contents_container_view_for_web_panel->bounds().x());
+  EXPECT_EQ(
+      views::View::ConvertRectToTarget(resize_area, GetBraveMultiContentsView(),
+                                       resize_area->GetLocalBounds())
+          .right(),
+      views::View::ConvertRectToTarget(
+          contents_container_view_for_web_panel->contents_view(),
+          GetBraveMultiContentsView(),
+          contents_container_view_for_web_panel->contents_view()
+              ->GetLocalBounds())
+          .x());
 
   GetBraveMultiContentsView()->SetWebPanelOnLeft(true);
   ASSERT_TRUE(base::test::RunUntil([&]() {
-    gfx::Point expected_contents_origin =
-        contents_container_view_for_web_panel->bounds().top_right();
-    expected_contents_origin.Offset(resize_area_width, 0);
-    return expected_contents_origin == GetBraveMultiContentsView()
-                                           ->GetActiveContentsContainerView()
-                                           ->bounds()
-                                           .origin();
+    auto* host = GetBraveMultiContentsView();
+    return host->width() == contents_container->width() &&
+           contents_container_view_for_web_panel->bounds().x() == 0 &&
+           views::View::ConvertRectToTarget(resize_area, host,
+                                            resize_area->GetLocalBounds())
+                   .x() ==
+               views::View::ConvertRectToTarget(
+                   contents_container_view_for_web_panel->contents_view(), host,
+                   contents_container_view_for_web_panel->contents_view()
+                       ->GetLocalBounds())
+                   .right();
   }));
+  EXPECT_EQ(resize_area_width, GetBraveMultiContentsView()
+                                   ->web_panel_resize_area_for_testing()
+                                   ->width());
 
   contents_container_view_for_web_panel->SetVisible(false);
 
@@ -957,11 +981,14 @@ IN_PROC_BROWSER_TEST_P(SidebarBrowserWithWebPanelTest, WebPanelTest) {
   EXPECT_EQ(tab_for_web_panel->GetContents(),
             web_panel_controller()->panel_contents());
 
-  // Toggle web panel item and check panel gets hidden.
+  // Toggle web panel item and check panel gets hidden without unloading.
   controller()->OnItemPressed(web_panel_item_index);
-  EXPECT_FALSE(web_panel_controller()->panel_contents());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
+  EXPECT_EQ(tab_for_web_panel->GetContents(),
+            web_panel_controller()->panel_contents());
   EXPECT_FALSE(GetBraveMultiContentsView()->IsWebPanelVisible());
-  EXPECT_EQ(1, tab_strip_model->count());
+  EXPECT_EQ(2, tab_strip_model->count());
 
   // Open web panel.
   controller()->OnItemPressed(web_panel_item_index);

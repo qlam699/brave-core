@@ -6,6 +6,7 @@
 #include "brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "base/auto_reset.h"
@@ -18,6 +19,7 @@
 #include "brave/browser/ui/views/brave_layout_provider.h"
 #include "brave/browser/ui/views/frame/brave_browser_view.h"
 #include "brave/browser/ui/views/frame/split_view/brave_contents_container_view.h"
+#include "chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.h"
 #include "chrome/browser/devtools/devtools_ui_controller.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/animation/browser_animation_controller.h"
@@ -25,11 +27,11 @@
 #include "chrome/browser/ui/side_panel/side_panel_entry.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
-#include "chrome/browser/ui/views/frame/multi_contents_resize_area.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view_delegate.h"
 #include "components/split_tabs/split_tab_visual_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/compositor/layer.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/views/controls/resize_area.h"
 #include "ui/views/controls/resize_area_delegate.h"
@@ -38,9 +40,10 @@
 
 namespace {
 
-constexpr int kWebPanelResizeAreaWidth =
-    MultiContentsResizeArea::kHandleResizeAxisSize +
-    MultiContentsResizeArea::kHandleResizeAxisPadding;
+// Overlay places this strip on top of the main WebContents. The split-view
+// divider can stay 2px because it sits in a gap; an overlay handle needs a
+// wider target the pointer can actually hit.
+constexpr int kWebPanelResizeAreaWidth = 8;
 
 // Self-delegating because BraveMultiContentsView already inherits
 // MultiContentsView's OnResize() for the split view divider.
@@ -49,7 +52,13 @@ class WebPanelResizeArea : public views::ResizeArea,
   METADATA_HEADER(WebPanelResizeArea, views::ResizeArea)
  public:
   explicit WebPanelResizeArea(BraveMultiContentsView& multi_contents_view)
-      : ResizeArea(this), multi_contents_view_(multi_contents_view) {}
+      : ResizeArea(this), multi_contents_view_(multi_contents_view) {
+    // Native WebContents sit above unlayered Views. Paint this strip to a
+    // layer so dragging the overlay edge resizes the panel instead of hitting
+    // the page underneath.
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+  }
   ~WebPanelResizeArea() override = default;
 
  private:
@@ -140,9 +149,20 @@ void BraveMultiContentsView::UseContentsContainerViewForWebPanel() {
                 &BraveMultiContentsView::OnWebPanelVisibilityChanged,
                 base::Unretained(this)));
 
+    // Host the handle inside the panel container. A sibling of the main
+    // contents sits under that WebContents HWND and never receives the drag.
+    const auto mini_toolbar_index =
+        contents_container_view_for_web_panel_->GetIndexOf(
+            contents_container_view_for_web_panel_->mini_toolbar());
+    CHECK(mini_toolbar_index);
     web_panel_resize_area_ =
-        AddChildView(std::make_unique<WebPanelResizeArea>(*this));
+        contents_container_view_for_web_panel_->AddChildViewAt(
+            std::make_unique<WebPanelResizeArea>(*this), *mini_toolbar_index);
     web_panel_resize_area_->SetVisible(false);
+    contents_container_view_for_web_panel_->SetWebPanelResizeArea(
+        web_panel_resize_area_);
+    contents_container_view_for_web_panel_->SetWebPanelLeading(
+        IsWebPanelLeading());
 
     web_panel_animation_subscription_ = GetAnimationController()->Subscribe(
         WebPanelAnimations::kWebPanel,
@@ -176,6 +196,7 @@ void BraveMultiContentsView::SetWebPanelContents(
   contents_container_view_for_web_panel_->contents_view()->SetWebContents(
       web_contents);
   contents_container_view_for_web_panel_->SetVisible(web_contents);
+  web_panel_resize_area_->SetVisible(web_contents);
 
   if (!web_contents) {
     // The panel is gone, so nothing is left to animate. This also covers the
@@ -299,6 +320,10 @@ void BraveMultiContentsView::SetWebPanelWidth(int width) {
 
 void BraveMultiContentsView::SetWebPanelOnLeft(bool left) {
   web_panel_on_left_ = left;
+  if (contents_container_view_for_web_panel_) {
+    contents_container_view_for_web_panel_->SetWebPanelLeading(
+        IsWebPanelLeading());
+  }
   InvalidateLayout();
 }
 
@@ -367,48 +392,31 @@ views::ProposedLayout BraveMultiContentsView::CalculateProposedLayout(
   const int host_width = size_bounds.width().value();
   const int host_height = size_bounds.height().value();
 
+  // Overlay: the main contents keep the full host. The panel and its resize
+  // area sit on top of that host on the sidebar-adjacent edge.
+  views::ProposedLayout layouts =
+      MultiContentsView::CalculateProposedLayout(size_bounds);
+
   // Clamp the target before scaling: ClampWebPanelWidth() has a hard floor of
   // kMinWebContentsSize, so handing it an animating width would snap the panel
   // to that floor for most of the motion.
-  const int target_reserved_width =
+  const int target_overlay_width =
       ClampWebPanelWidth(GetWebPanelWidth(), host_width) +
       GetWebPanelResizeAreaWidth();
 
-  // Scale the panel and its resize area as one strip, so that
-  // panel + resize area + contents still covers the host on every frame.
-  // Negative to shrink to make room for web panel and its resize area.
-  const int reserved_width_for_web_panel_area =
-      base::ClampRound(target_reserved_width * GetWebPanelAnimationValue());
-  const int resize_area_width =
-      std::min(GetWebPanelResizeAreaWidth(), reserved_width_for_web_panel_area);
-  const int web_panel_width =
-      reserved_width_for_web_panel_area - resize_area_width;
-  views::SizeBounds new_size_bounds = size_bounds;
-  new_size_bounds.Enlarge(-reserved_width_for_web_panel_area, 0);
-  views::ProposedLayout layouts =
-      MultiContentsView::CalculateProposedLayout(new_size_bounds);
+  // Scale the panel and its resize area as one strip. Contents stay full
+  // width on every animation frame.
+  const int overlay_width =
+      base::ClampRound(target_overlay_width * GetWebPanelAnimationValue());
 
   const bool leading = IsWebPanelLeading();
-  if (leading) {
-    for (auto& layout : layouts.child_layouts) {
-      // Move all other views toward the trailing edge to free up the leading
-      // edge for the web panel.
-      layout.bounds.Offset(reserved_width_for_web_panel_area, 0);
-    }
-  }
-
-  const int web_panel_x = leading ? 0 : host_width - web_panel_width;
-  gfx::Rect web_panel_rect(web_panel_x, 0, web_panel_width, host_height);
+  // The container covers the page plus the inner resize strip, so the handle
+  // stays inside the overlay's stacking context.
+  const int overlay_x = leading ? 0 : host_width - overlay_width;
+  gfx::Rect overlay_rect(overlay_x, 0, overlay_width, host_height);
   layouts.child_layouts.emplace_back(
       contents_container_view_for_web_panel_.get(),
-      contents_container_view_for_web_panel_->GetVisible(), web_panel_rect);
-
-  const int resize_area_x =
-      leading ? web_panel_width
-              : host_width - reserved_width_for_web_panel_area;
-  layouts.child_layouts.emplace_back(
-      web_panel_resize_area_.get(), IsWebPanelVisible(),
-      gfx::Rect(resize_area_x, 0, resize_area_width, host_height));
+      contents_container_view_for_web_panel_->GetVisible(), overlay_rect);
 
   layouts.host_size = gfx::Size(host_width, host_height);
   return layouts;

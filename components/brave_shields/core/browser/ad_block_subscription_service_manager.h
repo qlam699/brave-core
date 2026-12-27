@@ -35,6 +35,7 @@ class JSONValueConverter;
 }
 
 namespace brave_shields {
+class AdBlockDefaultResourceProvider;
 class AdBlockSubscriptionServiceManagerObserver;
 class AdBlockSubscriptionFiltersProvider;
 }  // namespace brave_shields
@@ -100,6 +101,8 @@ class AdBlockSubscriptionServiceManager {
   void DeleteSubscription(const GURL& sub_url);
   void RefreshSubscription(const GURL& sub_url, bool from_ui);
   void CreateSubscription(const GURL& sub_url);
+  void SetDefaultResourceProvider(
+      AdBlockDefaultResourceProvider* default_resource_provider);
 
   AdBlockSubscriptionDownloadManager* download_manager() {
     DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -124,6 +127,9 @@ class AdBlockSubscriptionServiceManager {
 
   bool initialized_;
   void LoadSubscriptionServices();
+  void MaybeSeedUnofficialDefaultFilterLists();
+  void MaybeDownloadFallbackResources();
+  bool IsFallbackResourcesUrl(const GURL& url) const;
   void UpdateSubscriptionPrefs(const GURL& sub_url,
                                const SubscriptionInfo& info);
   void ClearSubscriptionPrefs(const GURL& sub_url);
@@ -143,6 +149,8 @@ class AdBlockSubscriptionServiceManager {
   raw_ptr<PrefService> local_state_ GUARDED_BY_CONTEXT(sequence_checker_);
   raw_ptr<AdBlockFiltersProviderManager> filters_provider_manager_
       GUARDED_BY_CONTEXT(sequence_checker_);
+  raw_ptr<AdBlockDefaultResourceProvider> default_resource_provider_
+      GUARDED_BY_CONTEXT(sequence_checker_) = nullptr;
   base::WeakPtr<AdBlockSubscriptionDownloadManager> download_manager_
       GUARDED_BY_CONTEXT(sequence_checker_);
   base::FilePath subscription_path_;

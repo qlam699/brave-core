@@ -464,7 +464,45 @@ TEST(SidebarItemTest, SidebarItemValidation) {
 }
 
 TEST(SidebarFeaturesTest, DefaultTest) {
-  EXPECT_FALSE(base::FeatureList::IsEnabled(features::kSidebarWebPanel));
+  EXPECT_TRUE(base::FeatureList::IsEnabled(features::kSidebarWebPanel));
+}
+
+TEST_F(SidebarServiceTest, ConvertCustomWebTabItemsToWebPanel) {
+  InitService();
+
+  const GURL tab_url("https://example.com/");
+  service_->AddItem(SidebarItem::CreateWebTabItem(tab_url, u"Example"));
+  const GURL panel_url("https://brave.com/");
+  service_->AddItem(SidebarItem::CreateWebPanelItem(panel_url, u"Brave"));
+
+  std::vector<SidebarItem::PanelType> built_in_panel_types;
+  for (const auto& item : service_->items()) {
+    if (item.is_built_in_type()) {
+      built_in_panel_types.push_back(item.panel_type);
+    }
+  }
+
+  service_->ConvertCustomWebTabItemsToWebPanel();
+
+  const auto& items = service_->items();
+  const auto tab_iter = std::ranges::find(items, tab_url, &SidebarItem::url);
+  ASSERT_NE(items.end(), tab_iter);
+  EXPECT_EQ(SidebarItem::PanelType::kWebPanel, tab_iter->panel_type);
+
+  const auto panel_iter =
+      std::ranges::find(items, panel_url, &SidebarItem::url);
+  ASSERT_NE(items.end(), panel_iter);
+  EXPECT_EQ(SidebarItem::PanelType::kWebPanel, panel_iter->panel_type);
+
+  size_t built_in_index = 0;
+  for (const auto& item : items) {
+    if (item.is_built_in_type()) {
+      ASSERT_LT(built_in_index, built_in_panel_types.size());
+      EXPECT_EQ(built_in_panel_types[built_in_index], item.panel_type);
+      ++built_in_index;
+    }
+  }
+  EXPECT_EQ(built_in_panel_types.size(), built_in_index);
 }
 
 TEST_F(SidebarServiceTest, UpdateItem) {

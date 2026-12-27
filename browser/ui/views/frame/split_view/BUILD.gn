@@ -39,7 +39,6 @@ source_set("split_view") {
     "//chrome/browser/ui/views/frame:browser_view_header",
     "//chrome/browser/ui/views/frame:contents_container_outline",
     "//chrome/browser/ui/views/frame:contents_web_view",
-    "//chrome/browser/ui/views/frame:multi_contents_resize_area",
     "//chrome/browser/ui/views/frame:multi_contents_view",
     "//chrome/browser/ui/views/frame:multi_contents_view_delegate",
     "//chrome/browser/ui/views/frame:multi_contents_view_mini_toolbar",

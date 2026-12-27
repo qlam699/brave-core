@@ -102,6 +102,10 @@ class SidebarService : public KeyedService {
   // available (e.g. disabled by policy).
   void RefreshBuiltInItems();
 
+  // Turns stored custom website items that still open in a tab into web-panel
+  // items. Built-in items are left unchanged.
+  void ConvertCustomWebTabItemsToWebPanel();
+
   std::vector<SidebarItem> GetHiddenDefaultSidebarItems() const;
   ShowSidebarOption GetSidebarShowOption() const;
   void SetSidebarShowOption(ShowSidebarOption show_options);

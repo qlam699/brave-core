@@ -43,8 +43,8 @@ class BraveMultiContentsView : public MultiContentsView {
   ~BraveMultiContentsView() override;
 
   // |animate| asks for the open animation. Only a panel arriving from nothing
-  // should animate: when one panel replaces another the strip keeps its width,
-  // so a collapse and re-expand would just read as a flicker.
+  // should animate: when one panel replaces another the overlay keeps its
+  // width, so a collapse and re-expand would just read as a flicker.
   void SetWebPanelContents(content::WebContents* web_contents,
                            bool animate = false);
   bool IsWebPanelVisible() const;

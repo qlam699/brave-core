@@ -1,6 +1,7 @@
 # Decisions
 
-Last updated: 2026-12-26. User confirmed D1 and D2 during Phase 0.
+Last updated: 2026-12-26. User confirmed D1 and D2 during Phase 0. D3 and
+D4 were requested the same day.
 
 ## Confirmed working rules
 
@@ -24,10 +25,29 @@ already in force for agents.
 | --- | --- | --- |
 | D1 | Enable `kSidebarWebPanel` by default for ninjabrowser. | User confirmation, 2026-12-26 |
 | D2 | Keep panel `WebContents` when the panel is only collapsed/hidden. Full close still cleans up the panel tab/contents. | User confirmation, 2026-12-26 |
+| D3 | The web panel must block the same Shields/adblock rules as the main tab. | User request, 2026-12-26 |
+| D4 | Open the web panel as a floating overlay on top of the main content. Do not resize the main browser contents. | User request, 2026-12-26 |
 
-D1 changes current Brave default behavior in this checkout
-(`FEATURE_DISABLED_BY_DEFAULT`). D2 changes current
-`SidebarWebPanelController` close/reopen lifecycle.
+D1 is implemented: `kSidebarWebPanel` is enabled by default.
+
+D2 is implemented: closing, toggling, or swapping away from the web panel
+hides the UI and keeps the same `WebContents` alive, so page session and
+media continue. Reopening the same URL shows that live page again. The
+panel tab is still destroyed when the URL is replaced, the item stops being
+a web-panel item, the pinned panel tab is closed, or the window shuts down.
+This matches the 2026-12-26 request that close/reopen keep the session and
+audio, including while the sidebar web panel is closed.
+
+D3 is implemented: the panel uses the same tab Shields path as the main
+page. On this unofficial Component build, Shields also needed public
+filter-list fallback because the official catalog component cannot update
+without `BRAVE_SERVICES_KEY`. After that load, the 2026-12-26 ads.html
+check blocked the same ad script and fetch on the main tab and the panel.
+
+D4 is implemented: `BraveMultiContentsView` lays the panel and its resize
+area over the main contents. The 2026-12-26 live check kept the main tab
+at full width while the overlay panel was open. The same overlay can be
+resized by dragging its inner edge; that drag changes only the panel width.
 
 ## Not decided yet
 

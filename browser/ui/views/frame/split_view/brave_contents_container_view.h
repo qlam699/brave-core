@@ -17,6 +17,10 @@
 #include "brave/browser/ui/views/speedreader/reader_mode_toolbar_view.h"
 #endif
 
+namespace views {
+class View;
+}  // namespace views
+
 class BraveContentsContainerView :
 #if BUILDFLAG(ENABLE_SPEEDREADER)
     public ReaderModeToolbarView::Delegate,
@@ -37,6 +41,11 @@ class BraveContentsContainerView :
   // indicate that the contents should not be rounded. Takes effect on the next
   // border update.
   void SetContentsCornerRadii(const gfx::RoundedCornersF& corner_radii);
+
+  // Hosts the overlay resize strip inside this container so the handle shares
+  // the panel's stacking context and can receive pointer events.
+  void SetWebPanelResizeArea(views::View* resize_area);
+  void SetWebPanelLeading(bool leading);
 
   // ContentsContainerView:
   void UpdateBorderAndOverlay(bool is_in_split,
@@ -65,6 +74,11 @@ class BraveContentsContainerView :
 
   // true when this view is used for web panel.
   const bool for_web_panel_;
+
+  // Owned by this container when the web panel is in use. Null otherwise.
+  raw_ptr<views::View> web_panel_resize_area_ = nullptr;
+  // True when the panel occupies the leading edge in stored coordinates.
+  bool web_panel_leading_ = false;
 
   gfx::RoundedCornersF contents_corner_radii_;
 

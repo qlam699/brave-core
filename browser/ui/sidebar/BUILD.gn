@@ -81,6 +81,7 @@ source_set("sidebar_impl") {
     "//chrome/browser/history",
     "//chrome/browser/image_fetcher",
     "//chrome/browser/profiles",
+    "//chrome/browser/resource_coordinator",
     "//chrome/browser/search",
     "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_tabstrip",
@@ -102,8 +103,16 @@ source_set("sidebar_impl") {
     "//components/tabs:public",
     "//components/user_prefs",
     "//content/public/browser",
+    "//extensions/buildflags",
     "//ui/base",
   ]
+
+  if (enable_extensions_core) {
+    deps += [
+      "//extensions/browser",
+      "//extensions/common:mojom",
+    ]
+  }
 
   if (enable_ai_chat) {
     deps += [

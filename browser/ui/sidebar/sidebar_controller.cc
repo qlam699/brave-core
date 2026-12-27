@@ -68,8 +68,9 @@ std::vector<int> GetAllExistingTabIndexForHost(TabStripModel* tab_strip_model,
   std::vector<int> all_index;
   for (int i = 0; i < tab_count; ++i) {
     content::WebContents* tab = tab_strip_model->GetWebContentsAt(i);
-    if (tab->GetVisibleURL().host() == host)
+    if (tab->GetVisibleURL().host() == host) {
       all_index.push_back(i);
+    }
   }
 
   return all_index;
@@ -244,8 +245,9 @@ void SidebarController::IterateOrLoadAtActiveTab(const GURL& url) {
   const auto all_index =
       GetAllExistingTabIndexForHost(tab_strip_model_, url.host());
   if (all_index.empty()) {
-    if (ActiveTabFromOtherBrowsersForHost(url))
+    if (ActiveTabFromOtherBrowsersForHost(url)) {
       return;
+    }
 
     // Load at current active tab if there is no tab that loaded |url|.
     auto params = GetSingletonTabNavigateParams(browser_, url);
@@ -281,14 +283,13 @@ void SidebarController::LoadAtTab(const GURL& url) {
 void SidebarController::OnItemUpdated(const SidebarItem& item,
                                       const SidebarItemUpdate& update) {
   if (update.panel_type_updated && web_panel_controller_ &&
-      web_panel_controller_->HasOpenPanel() &&
-      sidebar_model_->active_index() == update.index) {
-    // The open web panel's item just switched away from web-panel type (the
-    // only way panel_type_updated can fire while this item is the active,
-    // open panel). OnWebPanelStateChanged() won't catch this on its own: it
-    // only clears the active index when the panel itself closes, and it
-    // gates that on is_web_panel_type(), which this item no longer satisfies.
-    web_panel_controller_->CloseWebPanel();
+      web_panel_controller_->HasPanelTab() &&
+      web_panel_controller_->panel_item().url == item.url &&
+      !item.is_web_panel_type()) {
+    // The panel item just switched away from web-panel type. Hide is not
+    // enough here: the live panel tab would otherwise stay around for an item
+    // that no longer opens in the panel.
+    web_panel_controller_->DestroyWebPanel();
     sidebar_model_->SetActiveIndex(std::nullopt);
   }
 
@@ -377,9 +378,9 @@ void SidebarController::HandleSidePanelClosed() {
 
 bool SidebarController::ShouldSuppressSidePanelOpenAnimation() const {
   // The side panel shouldn't animate in over a web panel already occupying its
-  // space. HasPanelTab(), not HasOpenPanel(): a panel part-way through its own
-  // close animation is still on screen.
-  return web_panel_controller_ && web_panel_controller_->HasPanelTab();
+  // space. A hidden panel keeps its tab but is off screen, so it must not
+  // suppress the side panel animation.
+  return web_panel_controller_ && web_panel_controller_->IsWebPanelOnScreen();
 }
 
 void SidebarController::OnWebPanelStateChanged() {

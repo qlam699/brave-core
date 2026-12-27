@@ -77,6 +77,7 @@ class AdBlockComponentServiceManager
   friend class ::AdBlockServiceTest;
 
   void StartRegionalServices();
+  void StartRegionalServicesIfCatalogMissing();
   void LoadComponentFiltersProviders();
   void UpdateFilterListPrefs(const std::string& uuid, bool enabled);
 

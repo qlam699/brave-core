@@ -21,6 +21,7 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/sequence_checker.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/values.h"
 #include "brave/components/brave_component_updater/browser/brave_on_demand_updater.h"
@@ -176,6 +177,15 @@ AdBlockComponentServiceManager::AdBlockComponentServiceManager(
         base::BindRepeating(&AdBlockComponentServiceManager::ResetProviders,
                             base::Unretained(this)));
   }
+
+  // If the catalog component never becomes ready, the gates would stay closed
+  // forever. Wait briefly for a real catalog, then unblock filter loading.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&AdBlockComponentServiceManager::
+                         StartRegionalServicesIfCatalogMissing,
+                     weak_factory_.GetWeakPtr()),
+      base::Seconds(2));
 }
 
 AdBlockComponentServiceManager::~AdBlockComponentServiceManager() {
@@ -213,6 +223,14 @@ void AdBlockComponentServiceManager::ResetProviders() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   component_filters_providers_.clear();
   LoadComponentFiltersProviders();
+}
+
+void AdBlockComponentServiceManager::StartRegionalServicesIfCatalogMissing() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!filter_list_catalog_.empty()) {
+    return;
+  }
+  StartRegionalServices();
 }
 
 void AdBlockComponentServiceManager::StartRegionalServices() {
