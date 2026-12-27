@@ -1,0 +1,15 @@
+# Copyright (c) 2026 The Brave Authors. All rights reserved.
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+# You can obtain one at https://mozilla.org/MPL/2.0/.
+
+substitutions:
+  - description: |
+      Keep HTML5 fullscreen requests from sidebar web panels contained within
+      the panel viewport instead of putting the browser window into OS
+      fullscreen.
+    regex:
+      re_pattern: 'if \(web_contents->IsBeingVisiblyCaptured\(\)\) \{'
+      replace: |-
+        if (web_contents->IsBeingVisiblyCaptured() ||
+            ShouldUseFullscreenWithinTabForWebPanel(web_contents)) {

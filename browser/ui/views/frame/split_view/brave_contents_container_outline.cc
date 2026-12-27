@@ -286,6 +286,17 @@ void BraveContentsContainerOutline::OnPaint(gfx::Canvas* canvas) {
   }
 }
 
+void BraveContentsContainerOutline::OnViewVisibilityChanged(
+    views::View* observed_view,
+    views::View* starting_view,
+    bool visible) {
+  ContentsContainerOutline::OnViewVisibilityChanged(observed_view,
+                                                    starting_view, visible);
+  if (GetVisible()) {
+    SchedulePaint();
+  }
+}
+
 void BraveContentsContainerOutline::SetClipPath() {
   gfx::RectF notch = GetMiniToolbarNotch();
   if (notch.IsEmpty()) {

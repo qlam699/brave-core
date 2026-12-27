@@ -219,6 +219,22 @@ Destroy path:
 - Mid-close re-click of the same item can reverse the close animation and
   keep the existing tab.
 
+Fullscreen within panel:
+
+- `FullscreenController::MaybeToggleFullscreenWithinTab()` checks
+  `ShouldUseFullscreenWithinTabForWebPanel(web_contents)` (`WebPanelMarker`)
+  via `brave/rewrite/chrome/browser/ui/exclusive_access/fullscreen_controller.cc.yaml`
+  and `brave/chromium_src/chrome/browser/ui/exclusive_access/fullscreen_controller.cc`.
+- HTML5 `requestFullscreen()` from a sidebar web panel enters Chromium's
+  `FullscreenWithinTabHelper` (`kPseudoContent`) instead of OS fullscreen,
+  keeping the browser window, main tab, and sidebar untouched.
+- Sidebar web panels always keep the floating bottom-right mini toolbar
+  hidden (`BraveContentsContainerView::UpdateBorderAndOverlay()` and
+  `BraveMultiContentsViewMiniToolbar::UpdateState()` for `Style::kWebPanel`),
+  so `BraveContentsContainerOutline` draws a plain 2px `#0B57D0` border
+  without a notch and bottom-right page/player controls stay unobstructed.
+  Focusing the web panel drives the main browser toolbar and omnibox.
+
 Shields / ad blocking:
 
 - The panel is an ordinary tab `WebContents`, so Shields and ad blocking

@@ -3,7 +3,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import("//brave/components/containers/buildflags/buildflags.gni")
 import("//brave/components/speedreader/common/buildflags/buildflags.gni")
 
 source_set("split_view") {
@@ -21,18 +20,13 @@ source_set("split_view") {
   ]
 
   deps = [
-    "//brave/app:brave_generated_resources_grit",
-    "//brave/app/vector_icons",
     "//brave/browser/ui:brave_scheme_utils",
     "//brave/browser/ui/sidebar",
     "//brave/browser/ui/tabs:tab_model",
     "//brave/browser/ui/views:layout_provider",
     "//brave/browser/ui/views/animations",
     "//brave/browser/ui/views/frame",
-    "//brave/components/containers/buildflags",
     "//brave/components/vector_icons",
-    "//chrome/app:generated_resources",
-    "//chrome/app/vector_icons",
     "//chrome/browser/devtools",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui:ui_features",
@@ -40,7 +34,6 @@ source_set("split_view") {
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/color:mixers",
     "//chrome/browser/ui/exclusive_access",
-    "//chrome/browser/ui/navigator",
     "//chrome/browser/ui/side_panel:side_panel_views_dependent",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/views/frame:browser_view_header",
@@ -50,9 +43,6 @@ source_set("split_view") {
     "//chrome/browser/ui/views/frame:multi_contents_view_delegate",
     "//chrome/browser/ui/views/frame:multi_contents_view_mini_toolbar",
     "//chrome/browser/ui/views/frame:scrim_view",
-    "//components/vector_icons",
-    "//content/public/browser",
-    "//ui/base",
     "//ui/base/metadata",
     "//ui/compositor",
     "//ui/gfx/animation",
@@ -60,15 +50,6 @@ source_set("split_view") {
   ]
 
   public_deps = [ "//brave/components/speedreader/common/buildflags" ]
-
-  if (enable_containers) {
-    deps += [
-      "//brave/browser/containers",
-      "//brave/components/containers/content/browser",
-      "//brave/components/containers/core/browser",
-      "//brave/components/containers/core/common",
-    ]
-  }
 
   if (enable_speedreader) {
     deps += [ "//brave/browser/ui/views/speedreader" ]

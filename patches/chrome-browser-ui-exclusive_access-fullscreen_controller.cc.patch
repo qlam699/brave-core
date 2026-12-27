@@ -1,0 +1,14 @@
+diff --git a/chrome/browser/ui/exclusive_access/fullscreen_controller.cc b/chrome/browser/ui/exclusive_access/fullscreen_controller.cc
+index 9dd1bd986c7d54caabea3ced514acb15e1cc31b9..7442f7d219fdd4ba8c86604237fc8cb59d98bf41 100644
+--- a/chrome/browser/ui/exclusive_access/fullscreen_controller.cc
++++ b/chrome/browser/ui/exclusive_access/fullscreen_controller.cc
+@@ -749,7 +749,8 @@ bool FullscreenController::MaybeToggleFullscreenWithinTab(
+   }
+ 
+   if (enter_fullscreen) {
+-    if (web_contents->IsBeingVisiblyCaptured()) {
++    if (web_contents->IsBeingVisiblyCaptured() ||
++    ShouldUseFullscreenWithinTabForWebPanel(web_contents)) {
+       FullscreenWithinTabHelper::CreateForWebContents(web_contents);
+       FullscreenWithinTabHelper::FromWebContents(web_contents)
+           ->SetIsFullscreenWithinTab(true);

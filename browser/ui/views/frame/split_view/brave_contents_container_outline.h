@@ -94,6 +94,9 @@ class BraveContentsContainerOutline : public ContentsContainerOutline {
 
   // ContentsContainerOutline:
   void OnPaint(gfx::Canvas* canvas) override;
+  void OnViewVisibilityChanged(views::View* observed_view,
+                               views::View* starting_view,
+                               bool visible) override;
   void SetClipPath() override;
 
   Style style_ = Style::kHidden;

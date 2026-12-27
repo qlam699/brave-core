@@ -58,6 +58,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Panel container / resize handle layout | `brave/browser/ui/views/frame/split_view/brave_contents_container_view.h` `.cc` |
 | Panel outline / 2px `#0B57D0` border | `brave/browser/ui/views/frame/split_view/brave_contents_container_outline.h` `.cc` |
 | Panel mini toolbar | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h` `.cc` |
+| Panel fullscreen-within-tab | `brave/rewrite/chrome/browser/ui/exclusive_access/fullscreen_controller.cc.yaml`, `brave/chromium_src/chrome/browser/ui/exclusive_access/fullscreen_controller.cc` |
 | Focus border color mixers (`#0B57D0`) | `brave/browser/ui/tabs/brave_tab_color_mixer.cc`, `brave/browser/ui/color/brave_color_mixer.cc`, `brave/browser/ui/color/material_brave_color_mixer.cc`, `brave/chromium_src/ui/color/ui_color_mixer.cc` |
 | Panel animations | `brave/browser/ui/views/animations/web_panel_animations.h` |
 | about:flags entry | `brave/browser/about_flags.cc` (`sidebar-web-panel`) |

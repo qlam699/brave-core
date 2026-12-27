@@ -21,7 +21,7 @@ Source Control ignore config was added later the same day.
 | gclient | Chromium `src` + `src/brave`, `target_os = ["windows"]` |
 | Build dir | `src/out/Component` |
 | Build type | component, `is_debug=false`, `is_official_build=false`, `brave_channel="development"`, `target_cpu="x64"`, `target_os="win"` |
-| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 17:43 after implementing Phase 4 web-panel mini-toolbar controls (Back, Forward, Reload/Stop, Open in tab). |
+| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 18:09 after implementing panel-contained fullscreen (`FullscreenWithinTabHelper`) and hiding the bottom-right mini toolbar on sidebar web panels. |
 | Toolchain | `gn` / `ninja` / `autoninja` live in `src/third_party/depot_tools` |
 
 ## Git / dirty state

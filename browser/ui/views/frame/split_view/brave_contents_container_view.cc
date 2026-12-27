@@ -105,7 +105,12 @@ void BraveContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
 
   UpdateBorderRoundedCorners();
 
-  if (!is_in_split && !for_web_panel_) {
+  if (for_web_panel_) {
+    // Sidebar web panels use the main browser toolbar when focused and the
+    // sidebar item / context menu to hide or close, so keep the bottom-right
+    // mini toolbar hidden.
+    mini_toolbar_->SetVisible(false);
+  } else if (!is_in_split) {
     // Outside of a split, the mini toolbar is shown only to display the
     // domain.
     if (show_domain) {
@@ -113,8 +118,6 @@ void BraveContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
     } else {
       mini_toolbar_->SetVisible(false);
     }
-  } else if (for_web_panel_) {
-    mini_toolbar_->UpdateState(IsActive(), /*is_highlighted*/ false);
   }
 
   using OutlineStyle = BraveContentsContainerOutline::Style;

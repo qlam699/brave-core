@@ -56,6 +56,8 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+#include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
 #include "chrome/browser/ui/recently_audible_helper.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
@@ -2562,14 +2564,13 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
   EXPECT_EQ(contents_b, web_panel_controller()->panel_contents());
 }
 
-IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
-                       WebPanelMiniToolbarNavigationAndOpenInTab) {
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelMiniToolbarHidden) {
   ASSERT_TRUE(embedded_test_server()->Start());
-  const GURL url_1 = embedded_test_server()->GetURL("/title1.html");
-  const GURL url_2 = embedded_test_server()->GetURL("/title2.html");
+  const GURL url = embedded_test_server()->GetURL("/title1.html");
 
   auto* service = SidebarServiceFactory::GetForProfile(browser()->profile());
-  const SidebarItem item = SidebarItem::CreateWebPanelItem(url_1, u"Nav Test");
+  const SidebarItem item =
+      SidebarItem::CreateWebPanelItem(url, u"Hidden Toolbar Test");
   service->AddItem(item);
   const auto index = model()->GetIndexOf(item);
   ASSERT_TRUE(index);
@@ -2583,65 +2584,75 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
 
   auto* multi_contents_view = static_cast<BraveMultiContentsView*>(
       BrowserView::GetBrowserViewForBrowser(browser())->multi_contents_view());
-  auto* mini_toolbar = BraveMultiContentsViewMiniToolbar::From(
-      multi_contents_view->GetWebPanelContainerView()->mini_toolbar());
+  auto* mini_toolbar =
+      multi_contents_view->GetWebPanelContainerView()->mini_toolbar();
   ASSERT_TRUE(mini_toolbar);
+  EXPECT_FALSE(mini_toolbar->GetVisible());
 
-  auto* back_button = mini_toolbar->back_button_for_testing();
-  auto* forward_button = mini_toolbar->forward_button_for_testing();
-  auto* reload_button = mini_toolbar->reload_button_for_testing();
-  auto* open_in_tab_button = mini_toolbar->open_in_tab_button_for_testing();
+  // Activating the panel tab keeps the mini toolbar hidden because the main
+  // browser toolbar drives navigation for the focused web panel.
+  const int panel_index =
+      browser()->tab_strip_model()->GetIndexOfWebContents(panel_contents);
+  ASSERT_NE(TabStripModel::kNoTab, panel_index);
+  browser()->tab_strip_model()->ActivateTabAt(panel_index);
+  EXPECT_FALSE(mini_toolbar->GetVisible());
+}
 
-  EXPECT_TRUE(back_button->GetVisible());
-  EXPECT_TRUE(forward_button->GetVisible());
-  EXPECT_TRUE(reload_button->GetVisible());
-  EXPECT_TRUE(open_in_tab_button->GetVisible());
-  EXPECT_FALSE(back_button->GetEnabled());
-  EXPECT_FALSE(forward_button->GetEnabled());
-  EXPECT_TRUE(reload_button->GetEnabled());
-  EXPECT_TRUE(open_in_tab_button->GetEnabled());
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       WebPanelFullscreenStaysWithinPanel) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url = embedded_test_server()->GetURL("/title1.html");
 
-  // Navigate to a second page inside the panel and verify Back/Forward.
-  ASSERT_TRUE(content::NavigateToURL(panel_contents, url_2));
-  EXPECT_TRUE(back_button->GetEnabled());
-  EXPECT_FALSE(forward_button->GetEnabled());
+  auto* service = SidebarServiceFactory::GetForProfile(browser()->profile());
+  const SidebarItem item =
+      SidebarItem::CreateWebPanelItem(url, u"Fullscreen Test");
+  service->AddItem(item);
+  const auto index = model()->GetIndexOf(item);
+  ASSERT_TRUE(index);
 
-  ui::MouseEvent click(ui::EventType::kMousePressed, gfx::Point(), gfx::Point(),
-                       ui::EventTimeForNow(), ui::EF_LEFT_MOUSE_BUTTON,
-                       ui::EF_LEFT_MOUSE_BUTTON);
-  views::test::ButtonTestApi(back_button).NotifyClick(click);
+  controller()->OnItemPressed(*index);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+  auto* panel_contents = const_cast<content::WebContents*>(
+      web_panel_controller()->panel_contents());
+  ASSERT_TRUE(panel_contents);
   content::WaitForLoadStop(panel_contents);
-  EXPECT_EQ(url_1, panel_contents->GetLastCommittedURL());
-  EXPECT_FALSE(back_button->GetEnabled());
-  EXPECT_TRUE(forward_button->GetEnabled());
 
-  views::test::ButtonTestApi(forward_button).NotifyClick(click);
-  content::WaitForLoadStop(panel_contents);
-  EXPECT_EQ(url_2, panel_contents->GetLastCommittedURL());
-  EXPECT_TRUE(back_button->GetEnabled());
-  EXPECT_FALSE(forward_button->GetEnabled());
+  auto* browser_view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* multi_contents_view =
+      static_cast<BraveMultiContentsView*>(browser_view->multi_contents_view());
+  auto* mini_toolbar =
+      multi_contents_view->GetWebPanelContainerView()->mini_toolbar();
+  ASSERT_TRUE(mini_toolbar);
+  EXPECT_FALSE(mini_toolbar->GetVisible());
 
-  // Reload drives NavigationController::Reload on the panel WebContents.
-  ASSERT_TRUE(content::ExecJs(panel_contents, "window.__nbReloadMarker = 1;"));
-  views::test::ButtonTestApi(reload_button).NotifyClick(click);
-  content::WaitForLoadStop(panel_contents);
-  EXPECT_EQ(true, content::EvalJs(
-                      panel_contents,
-                      "typeof window.__nbReloadMarker === 'undefined'"));
+  auto* fullscreen_controller = browser()
+                                    ->GetFeatures()
+                                    .exclusive_access_manager()
+                                    ->fullscreen_controller();
+  ASSERT_TRUE(fullscreen_controller);
+  ASSERT_FALSE(browser_view->IsFullscreen());
 
-  // Open in tab opens the panel's current URL in a foreground main tab and
-  // hides the overlay panel while keeping the panel tab alive.
-  const int initial_tab_count = browser()->tab_strip_model()->count();
-  views::test::ButtonTestApi(open_in_tab_button).NotifyClick(click);
-  EXPECT_EQ(initial_tab_count + 1, browser()->tab_strip_model()->count());
-  content::WebContents* active_tab =
-      browser()->tab_strip_model()->GetActiveWebContents();
-  ASSERT_TRUE(active_tab);
-  EXPECT_NE(panel_contents, active_tab);
-  content::WaitForLoadStop(active_tab);
-  EXPECT_EQ(url_2, active_tab->GetLastCommittedURL());
-  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
-  EXPECT_TRUE(web_panel_controller()->HasPanelForItem(item));
+  // Request HTML5 fullscreen inside the web panel.
+  ASSERT_TRUE(content::ExecJs(panel_contents,
+                              "document.documentElement.requestFullscreen();"));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return fullscreen_controller->IsFullscreenWithinTab(panel_contents);
+  }));
+
+  // The browser window itself must NOT enter OS fullscreen.
+  EXPECT_FALSE(browser_view->IsFullscreen());
+  EXPECT_FALSE(fullscreen_controller->IsWindowFullscreenForTabOrPending());
+  EXPECT_TRUE(panel_contents->IsFullscreen());
+  EXPECT_FALSE(mini_toolbar->GetVisible());
+
+  // Exiting fullscreen via Escape leaves fullscreen-within-tab cleanly.
+  EXPECT_TRUE(fullscreen_controller->HandleUserPressedEscape());
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return !fullscreen_controller->IsFullscreenWithinTab(panel_contents);
+  }));
+  EXPECT_FALSE(browser_view->IsFullscreen());
+  EXPECT_FALSE(panel_contents->IsFullscreen());
+  EXPECT_FALSE(mini_toolbar->GetVisible());
 }
 
 }  // namespace sidebar

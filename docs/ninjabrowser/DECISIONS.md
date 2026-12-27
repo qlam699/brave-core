@@ -33,6 +33,8 @@ already in force for agents.
 | D6 | Show a small audio badge on the sidebar web-panel icon while that panel page is playing sound. | User request, 2026-12-27 |
 | D7 | Adding a site to the sidebar stores that tab's container on the item. Later opens of that item reuse the stored container and stay independent of the currently selected main tab. Opening the panel does not ask the user to pick a container. | User correction, 2026-12-27 |
 | D8 | Show the corresponding container icon on sidebar web-panel icons, matching that item's stored container, so the user can see which container that web belongs to. Switching the main tab does not change those badges. | User request, 2026-12-27; isolation correction the same day |
+| D9 | HTML5 fullscreen triggered by a site/player inside a sidebar web panel must stay contained inside that web panel ("fullscreen within tab") instead of putting the browser window into OS fullscreen. Main-tab fullscreen keeps normal OS fullscreen behavior. | User request, 2026-12-27 |
+| D10 | Do not show the floating bottom-right mini toolbar on sidebar web panels. Focusing the open sidebar web panel lets the main browser toolbar handle Back/Forward/Reload/Omnibox, and the sidebar icon / right-click menu handles hide/close/open-in-tab, leaving panel content unobstructed with a plain 2px border. | User request, 2026-12-27 |
 
 D1 is implemented: `kSidebarWebPanel` is enabled by default.
 
@@ -90,6 +92,28 @@ container icon on the bottom-left of the favicon. The icon is the same
 with no stored container are unmarked. The 2026-12-27 `pnpm start` check
 kept the blue Personal badge on the Personal cookie item and the purple
 Social badge on the Social cookie item while the main tab changed.
+
+D9 is implemented: `FullscreenController::MaybeToggleFullscreenWithinTab()`
+(via `rewrite/chrome/browser/ui/exclusive_access/fullscreen_controller.cc.yaml`
+and `chromium_src/chrome/browser/ui/exclusive_access/fullscreen_controller.cc`)
+treats `WebPanelMarker` tabs as fullscreen-within-tab (`FullscreenWithinTabHelper`),
+so `Element.requestFullscreen()` expands the player to 100% of the sidebar
+web panel without entering OS fullscreen or showing the OS fullscreen exit
+bubble. Exiting via the player button or `Esc` restores normal layout. The
+2026-12-27 `pnpm start` live check confirmed panel fullscreen stayed at
+`476x1130` inside the panel, exited cleanly via both button and `Esc`,
+stayed fullscreen while focusing the main tab, and left main-tab fullscreen
+entering OS fullscreen (`2048x1280`).
+
+D10 is implemented: `BraveContentsContainerView::UpdateBorderAndOverlay()`
+and `BraveMultiContentsViewMiniToolbar::UpdateState()` always keep the
+floating bottom-right mini toolbar hidden for `for_web_panel_` /
+`Style::kWebPanel` (split view and standalone focus mode are unchanged).
+`BraveContentsContainerOutline` paints a plain 2px `#0B57D0` rectangular
+frame around the panel with no bottom-right notch. The 2026-12-27
+`pnpm start` live check confirmed the Google web panel had no mini toolbar
+when inactive or focused, while focusing the panel routed the main toolbar
+and omnibox (`google.com`) directly to the panel.
 
 ## Not decided yet
 
