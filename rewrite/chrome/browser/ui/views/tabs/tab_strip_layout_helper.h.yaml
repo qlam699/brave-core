@@ -29,6 +29,10 @@ substitutions:
       code: |-
         void FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);
         void FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths);
+        std::pair<std::vector<gfx::Rect>, LayoutDomain>
+        CalculateBoundsExcludingHiddenWebPanels(
+            std::vector<TabWidthConstraints>& tab_widths,
+            std::optional<int> available_width);
 
         bool use_vertical_tabs_ = false;
         bool use_tree_tabs_ = false;

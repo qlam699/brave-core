@@ -231,9 +231,6 @@ class BraveTabContainer : public TabContainer,
   // (x-coordinate). This represents where unpinned tabs begin.
   int GetPinnedTabsAreaBoundary() const;
 
-  // Collapses the hidden web-panel tab and slides later tabs into the gap.
-  void CollapseWebPanelTabBounds();
-
   // True when `tab` is the sidebar web panel's hidden strip tab.
   bool IsHiddenWebPanelTab(const Tab* tab) const;
 

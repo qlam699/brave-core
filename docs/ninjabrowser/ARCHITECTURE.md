@@ -157,8 +157,10 @@ Open path:
    stored container storage partition.
 4. `WebPanelMarker` is attached **before** tab-strip insertion.
 5. The contents are inserted as a pinned background tab at index 0.
-   `BraveTab` / `BraveTabContainer` hide that tab and collapse its strip
-   bounds, so it does not appear as a pinned tab on the main strip.
+   `BraveTab` hides that tab and `TabStripLayoutHelper::CalculateBoundsExcludingHiddenWebPanels()`
+   excludes hidden `WebPanelMarker` slots from tab-strip ideal, preferred,
+   and minimum width calculations, so it does not appear as a pinned tab
+   and does not push the `+` (New Tab) button to the right.
 6. `BraveMultiContentsView::SetWebPanelContents()` shows them as an overlay
    on top of the main page. The main contents keep their full width,
    margins, border, and corner radii (`ShouldUseBraveWebViewRoundedCornersForContents()`
@@ -388,6 +390,6 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 4. Phase 5.2 focus helpers are still the existing Brave implementation and
    have not had a dedicated ninjabrowser pass.
 5. The latest rebuild used `pnpm run build` on 2026-12-27
-   (`chrome.dll` mtime 14:17). `unit_tests.exe` and
+   (`chrome.dll` mtime 14:36). `unit_tests.exe` and
    `brave_browser_tests.exe` were still absent, so the updated browser
    tests were not run.

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
-index 00515dfa66b5efc6a796b533f3394657d4d63820..034ffb3fcd52ddca45c35a60a0d119976b7f128e 100644
+index 00515dfa66b5efc6a796b533f3394657d4d63820..341cde6211547b0ecb2a9a32cd63ec1d9d968552 100644
 --- a/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
 +++ b/chrome/browser/ui/views/tabs/tab_strip_layout_helper.h
-@@ -103,7 +103,25 @@ class TabStripLayoutHelper {
+@@ -103,7 +103,29 @@ class TabStripLayoutHelper {
    // `group_headers`. Returns the total width occupied by the new ideal bounds.
    int UpdateIdealBounds(int available_width);
  
@@ -18,6 +18,10 @@ index 00515dfa66b5efc6a796b533f3394657d4d63820..034ffb3fcd52ddca45c35a60a0d11997
 + protected:
 +  void FillGroupInfo(std::vector<TabWidthConstraints>& tab_widths);
 +  void FillNestingInfo(std::vector<TabWidthConstraints>& tab_widths);
++  std::pair<std::vector<gfx::Rect>, LayoutDomain>
++  CalculateBoundsExcludingHiddenWebPanels(
++      std::vector<TabWidthConstraints>& tab_widths,
++      std::optional<int> available_width);
 +
 +  bool use_vertical_tabs_ = false;
 +  bool use_tree_tabs_ = false;

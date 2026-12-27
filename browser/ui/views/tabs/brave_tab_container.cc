@@ -1100,7 +1100,6 @@ void BraveTabContainer::AnimateToIdealBounds() {
 
 void BraveTabContainer::UpdateIdealBounds() {
   TabContainer::UpdateIdealBounds();
-  CollapseWebPanelTabBounds();
 
   auto scroll_direction = GetScrollDirection();
   if (!scroll_direction) {
@@ -2072,50 +2071,6 @@ int BraveTabContainer::GetVisiblePinnedTabCount() const {
     }
   }
   return visible_pinned_tab_count;
-}
-
-void BraveTabContainer::CollapseWebPanelTabBounds() {
-  const bool vertical =
-      GetScrollDirection() == views::LayoutOrientation::kVertical;
-  int shift = 0;
-  const int tab_count = GetTabCount();
-  for (int i = 0; i < tab_count; ++i) {
-    Tab* tab = GetTabAtModelIndex(i);
-    gfx::Rect bounds = tabs_view_model_.ideal_bounds(i);
-    if (!IsHiddenWebPanelTab(tab)) {
-      if (shift != 0) {
-        if (vertical) {
-          bounds.Offset(0, -shift);
-        } else {
-          bounds.Offset(-shift, 0);
-        }
-        tabs_view_model_.set_ideal_bounds(i, bounds);
-      }
-      continue;
-    }
-
-    int consumed = 0;
-    if (i + 1 < tab_count) {
-      const gfx::Rect next = tabs_view_model_.ideal_bounds(i + 1);
-      consumed = vertical ? next.y() - bounds.y() : next.x() - bounds.x();
-    } else {
-      consumed = vertical ? bounds.height() : bounds.width();
-    }
-    shift += std::max(consumed, 0);
-    tabs_view_model_.set_ideal_bounds(i, gfx::Rect());
-  }
-
-  if (shift == 0) {
-    return;
-  }
-
-  for (auto& entry : layout_helper_->group_header_ideal_bounds()) {
-    if (vertical) {
-      entry.second.Offset(0, -shift);
-    } else {
-      entry.second.Offset(-shift, 0);
-    }
-  }
 }
 
 int BraveTabContainer::GetScrollOffsetForTesting() const {

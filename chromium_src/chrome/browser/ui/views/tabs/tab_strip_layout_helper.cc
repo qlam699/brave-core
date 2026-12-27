@@ -5,8 +5,15 @@
 
 #include "chrome/browser/ui/views/tabs/tab_strip_layout_helper.h"
 
+#include <algorithm>
+#include <utility>
+#include <vector>
+
 #include "base/check.h"
+#include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/views/tabs/brave_tab_strip.h"
+#include "chrome/browser/ui/views/tabs/tab.h"
+#include "components/tabs/public/tab_interface.h"
 
 #include <chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc>
 
@@ -43,4 +50,70 @@ void TabStripLayoutHelper::FillNestingInfo(
       tab_width.state().set_open(TabOpen::kClosed);
     }
   }
+}
+
+std::pair<std::vector<gfx::Rect>, LayoutDomain>
+TabStripLayoutHelper::CalculateBoundsExcludingHiddenWebPanels(
+    std::vector<TabWidthConstraints>& tab_widths,
+    std::optional<int> available_width) {
+  if (use_vertical_tabs_) {
+    FillGroupInfo(tab_widths);
+    FillNestingInfo(tab_widths);
+  }
+
+  auto calculate = [&](const std::vector<TabWidthConstraints>& widths) {
+    if (use_vertical_tabs_) {
+      return tabs::CalculateVerticalTabBounds(
+          widths, available_width,
+          GetBraveTabStrip()->ShouldShowPinnedTabsInGrid());
+    }
+    return CalculateTabBounds(widths, available_width);
+  };
+
+  std::vector<bool> hidden(slots_.size(), false);
+  bool any_hidden = false;
+  for (size_t i = 0; i < slots_.size(); ++i) {
+    if (slots_[i].type == TabSlotView::ViewType::kTab && slots_[i].view) {
+      const Tab* tab = static_cast<const Tab*>(slots_[i].view.get());
+      const tabs::TabInterface* tab_interface = tab->tab_handle().Get();
+      if (tab_interface &&
+          sidebar::HasWebPanelMarker(tab_interface->GetContents())) {
+        hidden[i] = true;
+        any_hidden = true;
+      }
+    }
+  }
+
+  if (!any_hidden) {
+    return calculate(tab_widths);
+  }
+
+  std::vector<TabWidthConstraints> visible_widths;
+  visible_widths.reserve(tab_widths.size());
+  for (size_t i = 0; i < tab_widths.size(); ++i) {
+    if (!hidden[i]) {
+      visible_widths.push_back(tab_widths[i]);
+    }
+  }
+
+  if (visible_widths.empty()) {
+    return {std::vector<gfx::Rect>(slots_.size()),
+            LayoutDomain::kInactiveWidthEqualsActiveWidth};
+  }
+
+  auto [visible_bounds, layout_domain] = calculate(visible_widths);
+  std::vector<gfx::Rect> full_bounds(slots_.size());
+  size_t visible_idx = 0;
+  int trailing_x = 0;
+  int trailing_y = 0;
+  for (size_t i = 0; i < slots_.size(); ++i) {
+    if (!hidden[i]) {
+      full_bounds[i] = visible_bounds[visible_idx++];
+      trailing_x = std::max(trailing_x, full_bounds[i].right());
+      trailing_y = std::max(trailing_y, full_bounds[i].bottom());
+    } else {
+      full_bounds[i] = gfx::Rect(trailing_x, trailing_y, 0, 0);
+    }
+  }
+  return {std::move(full_bounds), layout_domain};
 }

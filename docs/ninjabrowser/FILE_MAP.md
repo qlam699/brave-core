@@ -51,7 +51,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Panel controller | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` |
 | Panel stored container | same controller: `CreatePanelWebContents()`, `PanelMatchesItemContainer()` |
 | Hidden pinned-tab marker | `brave/browser/ui/tabs/public/web_panel_marker.h` |
-| Hide panel tab on the strip | `brave/browser/ui/views/tabs/brave_tab.cc`, `brave_tab_container.h` `.cc` |
+| Hide panel tab on the strip | `brave/browser/ui/views/tabs/brave_tab.cc`, `brave_tab_container.h` `.cc`, `brave/chromium_src/chrome/browser/ui/views/tabs/tab_strip_layout_helper.cc`, `brave/rewrite/chrome/browser/ui/views/tabs/tab_strip_layout_helper.{h,cc}.yaml` |
 | Skip panel tab in switching | `brave/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml`, `brave/rewrite/chrome/browser/ui/browser_commands.cc.yaml` |
 | Skip panel tab in tab search | `brave/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml` |
 | Multi-contents host / resize | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h` `.cc` |

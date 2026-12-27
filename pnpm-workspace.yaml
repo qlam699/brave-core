@@ -109,11 +109,6 @@ overrides:
   'uuid': '14.0.0'
   'webpack-dev-middleware': '7.4.6'
 
-# Relax peer dependency version checks for listed packages.
-peerDependencyRules:
-  allowedVersions:
-    utf-8-validate: '6'
-
 # Disable pnpm version management.
 pmOnFail: ignore
 
