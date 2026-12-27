@@ -34,6 +34,7 @@
 #include "brave/browser/ui/views/animations/web_panel_animations.h"
 #include "brave/browser/ui/views/frame/brave_browser_view.h"
 #include "brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h"
+#include "brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h"
 #include "brave/browser/ui/views/sidebar/sidebar_container_view.h"
 #include "brave/browser/ui/views/sidebar/sidebar_item_view.h"
 #include "brave/browser/ui/views/sidebar/sidebar_items_contents_view.h"
@@ -2559,6 +2560,88 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
   EXPECT_FALSE(web_panel_controller()->HasPanelForItem(item_a));
   EXPECT_TRUE(web_panel_controller()->HasPanelForItem(item_b));
   EXPECT_EQ(contents_b, web_panel_controller()->panel_contents());
+}
+
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       WebPanelMiniToolbarNavigationAndOpenInTab) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url_1 = embedded_test_server()->GetURL("/title1.html");
+  const GURL url_2 = embedded_test_server()->GetURL("/title2.html");
+
+  auto* service = SidebarServiceFactory::GetForProfile(browser()->profile());
+  const SidebarItem item = SidebarItem::CreateWebPanelItem(url_1, u"Nav Test");
+  service->AddItem(item);
+  const auto index = model()->GetIndexOf(item);
+  ASSERT_TRUE(index);
+
+  controller()->OnItemPressed(*index);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+  auto* panel_contents = const_cast<content::WebContents*>(
+      web_panel_controller()->panel_contents());
+  ASSERT_TRUE(panel_contents);
+  content::WaitForLoadStop(panel_contents);
+
+  auto* multi_contents_view = static_cast<BraveMultiContentsView*>(
+      BrowserView::GetBrowserViewForBrowser(browser())->multi_contents_view());
+  auto* mini_toolbar = BraveMultiContentsViewMiniToolbar::From(
+      multi_contents_view->GetWebPanelContainerView()->mini_toolbar());
+  ASSERT_TRUE(mini_toolbar);
+
+  auto* back_button = mini_toolbar->back_button_for_testing();
+  auto* forward_button = mini_toolbar->forward_button_for_testing();
+  auto* reload_button = mini_toolbar->reload_button_for_testing();
+  auto* open_in_tab_button = mini_toolbar->open_in_tab_button_for_testing();
+
+  EXPECT_TRUE(back_button->GetVisible());
+  EXPECT_TRUE(forward_button->GetVisible());
+  EXPECT_TRUE(reload_button->GetVisible());
+  EXPECT_TRUE(open_in_tab_button->GetVisible());
+  EXPECT_FALSE(back_button->GetEnabled());
+  EXPECT_FALSE(forward_button->GetEnabled());
+  EXPECT_TRUE(reload_button->GetEnabled());
+  EXPECT_TRUE(open_in_tab_button->GetEnabled());
+
+  // Navigate to a second page inside the panel and verify Back/Forward.
+  ASSERT_TRUE(content::NavigateToURL(panel_contents, url_2));
+  EXPECT_TRUE(back_button->GetEnabled());
+  EXPECT_FALSE(forward_button->GetEnabled());
+
+  ui::MouseEvent click(ui::EventType::kMousePressed, gfx::Point(), gfx::Point(),
+                       ui::EventTimeForNow(), ui::EF_LEFT_MOUSE_BUTTON,
+                       ui::EF_LEFT_MOUSE_BUTTON);
+  views::test::ButtonTestApi(back_button).NotifyClick(click);
+  content::WaitForLoadStop(panel_contents);
+  EXPECT_EQ(url_1, panel_contents->GetLastCommittedURL());
+  EXPECT_FALSE(back_button->GetEnabled());
+  EXPECT_TRUE(forward_button->GetEnabled());
+
+  views::test::ButtonTestApi(forward_button).NotifyClick(click);
+  content::WaitForLoadStop(panel_contents);
+  EXPECT_EQ(url_2, panel_contents->GetLastCommittedURL());
+  EXPECT_TRUE(back_button->GetEnabled());
+  EXPECT_FALSE(forward_button->GetEnabled());
+
+  // Reload drives NavigationController::Reload on the panel WebContents.
+  ASSERT_TRUE(content::ExecJs(panel_contents, "window.__nbReloadMarker = 1;"));
+  views::test::ButtonTestApi(reload_button).NotifyClick(click);
+  content::WaitForLoadStop(panel_contents);
+  EXPECT_EQ(true, content::EvalJs(
+                      panel_contents,
+                      "typeof window.__nbReloadMarker === 'undefined'"));
+
+  // Open in tab opens the panel's current URL in a foreground main tab and
+  // hides the overlay panel while keeping the panel tab alive.
+  const int initial_tab_count = browser()->tab_strip_model()->count();
+  views::test::ButtonTestApi(open_in_tab_button).NotifyClick(click);
+  EXPECT_EQ(initial_tab_count + 1, browser()->tab_strip_model()->count());
+  content::WebContents* active_tab =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  ASSERT_TRUE(active_tab);
+  EXPECT_NE(panel_contents, active_tab);
+  content::WaitForLoadStop(active_tab);
+  EXPECT_EQ(url_2, active_tab->GetLastCommittedURL());
+  EXPECT_FALSE(web_panel_controller()->HasOpenPanel());
+  EXPECT_TRUE(web_panel_controller()->HasPanelForItem(item));
 }
 
 }  // namespace sidebar

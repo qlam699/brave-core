@@ -15,8 +15,9 @@ Status key: `todo` / `doing` / `done` / `blocked`.
 MVP is **not implemented**. Phase 0, Phase 1, the website-panel open path,
 web-panel keep-alive / extension support, panel Shields parity, overlay
 layout, overlay resize, hiding the panel tab from the main strip, the
-sidebar audio badge, Phase 6 containers, and the sidebar container badge
-are done. Sidebar website items open in the Brave web panel as a floating
+sidebar audio badge, Phase 4 panel mini-toolbar controls (Back / Forward /
+Reload-Stop / Open in tab), Phase 6 containers, and the sidebar container
+badge are done. Sidebar website items open in the Brave web panel as a floating
 overlay. The inner edge of that overlay sits flush against the main page,
 shows a 2px dark-blue border, and can be dragged to make the panel wider
 or narrower. Closing that panel hides the UI and keeps the page, media,
@@ -86,9 +87,9 @@ Depends on D1.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 4.1 | Add back, forward, reload on the panel mini toolbar | todo |
-| 4.2 | Add open-in-tab on the panel mini toolbar | todo |
-| 4.3 | Drive navigation through the panel `WebContents` `NavigationController` | todo |
+| 4.1 | Add back, forward, reload on the panel mini toolbar | done — `BraveMultiContentsViewMiniToolbar` adds `Back`, `Forward`, and `Reload`/`Stop` buttons for `Style::kWebPanel` (kept hidden for `kSplit`/`kStandalone`), styled cleanly inside the 2px `#0B57D0` notched border with no focus rings. Live check on 2026-12-27 with `pnpm start`: navigating Google → Google Images enabled `Back`, clicking `Back`/`Forward` navigated between pages and updated enabled states immediately, and clicking `Reload` reloaded the panel page. |
+| 4.2 | Add open-in-tab on the panel mini toolbar | done — `OpenInTab()` opens the panel's current visible/committed URL in a new foreground main tab while preserving the panel's container (`storage_partition_config`), then hides the overlay via `CloseWebPanel()` while keeping the panel tab alive. Live check on 2026-12-27 with `pnpm start`: clicking Open in tab on `google.com/imghp?hl=vi` opened that exact navigated URL in a new main tab; clicking it on the Personal container panel (`127.0.0.1:8767/?account=A`) opened a new main tab in the Personal container. |
+| 4.3 | Drive navigation through the panel `WebContents` `NavigationController` | done — `BraveMultiContentsViewMiniToolbar` observes the attached panel `WebContents` via `content::WebContentsObserver` (`DidStartLoading`, `DidStopLoading`, `NavigationEntryCommitted`, `NavigationListPruned`, `NavigationEntriesDeleted`) and drives `GoBack()`, `GoForward()`, `Reload()` (with Shift/Ctrl bypass-cache), and `Stop()` directly on the panel `WebContents`'s `NavigationController`. Added `WebPanelMiniToolbarNavigationAndOpenInTab` to `web_panel_browsertest.cc` (`brave_browser_tests.exe` absent in `src/out/Component/`, so not run). |
 
 ## Phase 5 — resize, focus, lifecycle
 

@@ -284,22 +284,26 @@ Important current facts:
   kept the purple Social badge while the main tab changed.
 
 Mini toolbar: `BraveMultiContentsViewMiniToolbar` with `Style::kWebPanel`.
-It currently shows favicon, domain, and close. Close goes through
-`SidebarWebPanelController::CloseWebPanel()` and hides the panel while
-keeping the page. `BraveContentsContainerOutline::Style::kWebPanel`
+It displays **Back**, **Forward**, **Reload/Stop**, favicon, domain (when
+inactive), **Open in tab**, and **Close** (`×`). Back / Forward / Reload-Stop
+drive the panel `WebContents`'s `NavigationController` directly and track
+navigation/loading state via `content::WebContentsObserver`. **Open in tab**
+opens the panel's current visible/committed URL in a new foreground main tab
+preserving the panel's container (`storage_partition_config`), then hides the
+overlay via `SidebarWebPanelController::CloseWebPanel()` while keeping the
+panel alive. Close goes through `SidebarWebPanelController::CloseWebPanel()`
+and hides the panel while keeping the page. `BraveContentsContainerOutline::Style::kWebPanel`
 strokes both the notched web-panel ring and the outer right/bottom edges
 around the mini toolbar with a unified 2px `#0B57D0` blue border, and
 `BraveMultiContentsViewMiniToolbar::UpdateState()` reserves the 2px
-stroke in its trailing/bottom margins so text and the close icon stay
-clear of the border. In `Style::kWebPanel`, the close button (`×`)
-removes `views::FocusRing` (`SetInstallFocusRingOnFocus(false)` +
-`FocusRing::Remove()`) and uses `FocusBehavior::ACCESSIBLE_ONLY` so no
-circular focus border appears around `×`. All normal-window focus borders
+stroke in its trailing/bottom margins so controls and text stay clear of
+the border. In `Style::kWebPanel`, all mini-toolbar action buttons
+remove `views::FocusRing` (`SetInstallFocusRingOnFocus(false)` +
+`FocusRing::Remove()`) and use `FocusBehavior::ACCESSIBLE_ONLY` so no
+circular focus border appears around them. All normal-window focus borders
 (`kColorBraveSplitViewActiveWebViewBorder`, `kColorLocationBarFocusRing`,
 `ui::kColorFocusableBorderFocused`, and `ui::kColorSysStateFocusRing`)
-use `#0B57D0` (2px). Back /
-forward / reload are **not** on the panel toolbar. "Open in tab" is a
-sidebar item context-menu action, not a panel toolbar button.
+use `#0B57D0` (2px).
 
 Resize: `WebPanelResizeArea` in
 `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.cc`.
@@ -385,11 +389,12 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 ## Known MVP gaps in current Brave behavior
 
 1. `kSidebarWebPanel` is now on by default for ninjabrowser.
-2. Panel mini toolbar lacks back / forward / reload / open-in-tab buttons.
+2. Phase 2 vertical tabs (`kBraveVerticalTabsEnabled`) is not yet wired as
+   the ninjabrowser default.
 3. Optional Brave features are still compiled in.
 4. Phase 5.2 focus helpers are still the existing Brave implementation and
    have not had a dedicated ninjabrowser pass.
 5. The latest rebuild used `pnpm run build` on 2026-12-27
-   (`chrome.dll` mtime 14:36). `unit_tests.exe` and
+   (`chrome.dll` mtime 17:43). `unit_tests.exe` and
    `brave_browser_tests.exe` were still absent, so the updated browser
    tests were not run.
