@@ -10,6 +10,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "brave/browser/ui/views/sidebar/sidebar_button_view.h"
+#include "ui/base/models/image_model.h"
 
 namespace views {
 class ImageView;
@@ -32,12 +33,16 @@ class SidebarItemView : public SidebarButtonView {
 
   void SetActiveState(bool active);
   void SetAudioIndicator(AudioIndicator indicator);
+  // Empty `icon` hides the badge. Used for web-panel items so the sidebar
+  // shows the container captured when that item was added.
+  void SetContainerIcon(const ui::ImageModel& icon);
 
   void DrawHorizontalBorder(bool top);
   void ClearHorizontalBorder();
 
   bool IsShowingAudioIndicatorForTesting() const;
   bool IsAudioIndicatorMutedForTesting() const;
+  bool IsShowingContainerIconForTesting() const;
 
   // SidebarButtonView overrides:
   void OnPaintBorder(gfx::Canvas* canvas) override;
@@ -49,12 +54,15 @@ class SidebarItemView : public SidebarButtonView {
  private:
   void UpdateAudioIndicatorView();
   void LayoutAudioIndicator();
+  void LayoutContainerIcon();
 
   bool active_ = false;
   bool draw_horizontal_border_ = false;
   bool draw_horizontal_border_top_ = false;
   AudioIndicator audio_indicator_ = AudioIndicator::kNone;
   raw_ptr<views::ImageView> audio_indicator_view_ = nullptr;
+  ui::ImageModel container_icon_;
+  raw_ptr<views::ImageView> container_icon_view_ = nullptr;
 };
 
 #endif  // BRAVE_BROWSER_UI_VIEWS_SIDEBAR_SIDEBAR_ITEM_VIEW_H_

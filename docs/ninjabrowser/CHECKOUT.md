@@ -13,7 +13,7 @@ Source Control ignore config was added later the same day.
 | Platform | Windows x64 |
 | Chromium | `src/`, detached HEAD `160.0.8195.60` (`c63758ea9983d2ff472db32bdb71892d3cae06c5`) |
 | Chrome VERSION file | `MAJOR=160 MINOR=1 BUILD=104 PATCH=0` |
-| brave-core / ninjabrowser tree | `src/brave/`, branch `master`, commit `9a58a237017df1f837278ca759fe3163c1c59891` |
+| brave-core / ninjabrowser tree | `src/brave/`, branch `master`, commit `47b307ff909593b9447004707c0f2e9b3cd3dc1f` |
 | Brave package.json version | `1.104.19` |
 | GitHub ninjabrowser | https://github.com/qlam699/ninjabrowser (`master` = `0343066c519`) |
 | GitHub origin / brave-core fork | https://github.com/qlam699/brave-core (`master` = `9a58a237017`) |
@@ -21,7 +21,7 @@ Source Control ignore config was added later the same day.
 | gclient | Chromium `src` + `src/brave`, `target_os = ["windows"]` |
 | Build dir | `src/out/Component` |
 | Build type | component, `is_debug=false`, `is_official_build=false`, `brave_channel="development"`, `target_cpu="x64"`, `target_os="win"` |
-| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 11:54 after the sidebar audio-badge overlay rebuild. |
+| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 13:48 after framing the web-panel mini toolbar and unifying focus borders to 2px `#0B57D0` blue. |
 | Toolchain | `gn` / `ninja` / `autoninja` live in `src/third_party/depot_tools` |
 
 ## Git / dirty state
@@ -45,11 +45,10 @@ other Chromium nested repos, and to show `src/brave`.
 
 ### `src/brave/`
 
-On `master`, tracking `origin/master` and ahead by 1 commit as of
-2026-12-27. Uncommitted work at this refresh is the flush web-panel edge,
-dark-blue resize border, hiding the web-panel tab from the main strip,
-matching browser-test layout checks, and these notes. `repositories.ts`
-was not in the dirty list at this refresh.
+On `master`, tracking `origin/master` and ahead by 2 commits as of
+2026-12-27. Uncommitted work at this refresh is Phase 6 stored item
+containers, the sidebar container badge, the matching browser test, and
+these notes. `repositories.ts` was not in the dirty list at this refresh.
 
 `git push` from this branch goes to `origin` (`brave-core`), not
 `ninjabrowser`. To publish ninjabrowser work:

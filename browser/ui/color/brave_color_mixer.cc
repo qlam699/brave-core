@@ -312,7 +312,7 @@ void AddBraveColorMixerForAllThemes(ui::ColorProvider* provider,
   mixer[kColorToolbarButtonActivated] = {nala::kColorPrimitiveBlurple60};
   mixer[kColorSidebarButtonPressed] = {kColorToolbarButtonActivated};
 
-  mixer[kColorLocationBarFocusRing] = {nala::kColorPrimitivePrimary50};
+  mixer[kColorLocationBarFocusRing] = {SkColorSetRGB(0x0B, 0x57, 0xD0)};
 
   // Search conversion button in omnibox.
   mixer[kColorSearchConversionButtonText] = {nala::kColorPrimary60};

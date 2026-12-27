@@ -41,9 +41,9 @@ D:\workspace\ninjabrowser\src\out\Component\brave.exe
 The website-panel open path, the keep-alive/extension change, the
 unofficial Shields list fallback, the overlay panel layout, overlay
 resize, the flush dark-blue panel edge, hiding the panel tab from the
-main strip, and the sidebar audio badge were built with `pnpm run build`
-from `src/brave`. The audio-badge overlay rebuild succeeded (`chrome.dll` mtime
-2026-12-27 11:54).
+main strip, the sidebar audio badge, Phase 6 stored item containers, and
+the sidebar container badge were built with `pnpm run build` from `src/brave`.
+The latest rebuild succeeded (`chrome.dll` mtime 2026-12-27 13:48).
 `unit_tests.exe` and `brave_browser_tests.exe` were still absent
 afterwards, so those tests were not run. After changing a plaster file
 under `rewrite/`, run `vpython3 tools/cr/plaster.py apply <yaml>` before

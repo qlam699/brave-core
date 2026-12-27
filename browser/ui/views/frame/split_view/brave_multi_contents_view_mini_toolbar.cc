@@ -109,19 +109,30 @@ void BraveMultiContentsViewMiniToolbar::UpdateState(bool is_active,
 
   // Without a split border, the trailing child needs its own padding.
   int trailing_margin = ContentsContainerOutline::kCornerRadius;
+  int bottom_margin = kMiniToolbarContentPadding;
   if (UsesSplitBorder()) {
     // Otherwise clear the ring that BraveContentsContainerOutline strokes down
     // this side.
     using OutlineStyle = BraveContentsContainerOutline::Style;
-    const int stroke = BraveContentsContainerOutline::GetStrokeThickness(
-        is_active_ ? OutlineStyle::kSplitActive : OutlineStyle::kSplitInactive);
-    trailing_margin = domain_visible ? stroke : stroke * 2;
+    const OutlineStyle outline_style =
+        style_ == Style::kWebPanel
+            ? OutlineStyle::kWebPanel
+            : (is_active_ ? OutlineStyle::kSplitActive
+                          : OutlineStyle::kSplitInactive);
+    const int stroke =
+        BraveContentsContainerOutline::GetStrokeThickness(outline_style);
+    if (style_ == Style::kWebPanel) {
+      trailing_margin = kMiniToolbarContentPadding + stroke;
+      bottom_margin = kMiniToolbarContentPadding + stroke;
+    } else {
+      trailing_margin = domain_visible ? stroke : stroke * 2;
+    }
   }
 
   static_cast<views::FlexLayout*>(GetLayoutManager())
       ->SetInteriorMargin(gfx::Insets::TLBR(
           ContentsContainerOutline::kCornerRadius + kMiniToolbarContentPadding,
-          leading_margin, kMiniToolbarContentPadding, trailing_margin));
+          leading_margin, bottom_margin, trailing_margin));
 }
 
 bool BraveMultiContentsViewMiniToolbar::UsesSplitBorder() const {

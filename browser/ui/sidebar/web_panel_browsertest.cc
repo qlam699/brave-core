@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "base/check.h"
 #include "base/functional/bind.h"
@@ -39,6 +40,7 @@
 #include "brave/browser/ui/views/tabs/brave_browser_tab_strip_controller.h"
 #include "brave/common/pref_names.h"
 #include "brave/components/brave_talk/buildflags/buildflags.h"
+#include "brave/components/containers/buildflags/buildflags.h"
 #include "brave/components/sidebar/browser/pref_names.h"
 #include "brave/components/sidebar/browser/sidebar_item.h"
 #include "brave/components/sidebar/browser/sidebar_service.h"
@@ -105,6 +107,17 @@
 
 #if BUILDFLAG(ENABLE_BRAVE_TALK)
 #include "brave/components/brave_talk/constants.h"
+#endif
+
+#if BUILDFLAG(ENABLE_CONTAINERS)
+#include "brave/browser/containers/containers_service_factory.h"
+#include "brave/components/containers/content/browser/storage_partition_utils.h"
+#include "brave/components/containers/core/browser/containers_service.h"
+#include "brave/components/containers/core/mojom/containers.mojom.h"
+#include "chrome/browser/ui/navigator/browser_navigator.h"
+#include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "content/public/browser/storage_partition_config.h"
+#include "ui/base/mojom/window_open_disposition.mojom.h"
 #endif
 
 using ContextMenuIDs = SidebarItemsContentsView::ContextMenuIDs;
@@ -334,7 +347,8 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebUIUrlOpensWebPanel) {
   EXPECT_EQ(panel_url, panel_contents->GetLastCommittedURL());
 }
 
-IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelForcesRoundedCornersTest) {
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       WebPanelDoesNotChangeMainContentsRoundedCornersTest) {
   browser()->GetProfile()->GetPrefs()->SetBoolean(kWebViewRoundedCorners,
                                                   false);
   RunScheduledLayouts();
@@ -347,9 +361,9 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelForcesRoundedCornersTest) {
   RunScheduledLayouts();
   ASSERT_TRUE(GetBraveMultiContentsView()->IsWebPanelVisible());
 
-  EXPECT_TRUE(ShouldUseRoundedCorners());
-  EXPECT_FALSE(ContentsRadii().IsEmpty());
-  EXPECT_FALSE(WebPanelRadii().IsEmpty());
+  EXPECT_FALSE(ShouldUseRoundedCorners());
+  EXPECT_TRUE(ContentsRadii().IsEmpty());
+  EXPECT_TRUE(WebPanelRadii().IsEmpty());
 
   web_panel_controller()->CloseWebPanel();
   ASSERT_TRUE(base::test::RunUntil(
@@ -2399,5 +2413,100 @@ IN_PROC_BROWSER_TEST_F(WebPanelSplitViewBrowserTest,
   EXPECT_FALSE(CreateLinkContextMenu(panel_contents)
                    ->IsItemPresent(IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW));
 }
+
+#if BUILDFLAG(ENABLE_CONTAINERS)
+// Adding a site from a container stores that container on the sidebar item.
+// Later opens reuse the stored container even if the active main tab is in a
+// different container.
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       WebPanelKeepsItemContainerIndependentOfMainTab) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url = embedded_test_server()->GetURL("/title1.html");
+
+  auto* containers_service =
+      ContainersServiceFactory::GetForProfile(browser()->GetProfile());
+  ASSERT_TRUE(containers_service);
+  const containers::mojom::ContainerPtr container_a =
+      containers_service->CreateAndPersistTemporaryContainer("A");
+  const containers::mojom::ContainerPtr container_b =
+      containers_service->CreateAndPersistTemporaryContainer("B");
+  ASSERT_TRUE(container_a);
+  ASSERT_TRUE(container_b);
+
+  auto open_container_tab = [&](const std::string& container_id) {
+    NavigateParams params(browser(), url, ui::PAGE_TRANSITION_LINK);
+    params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
+    params.storage_partition_config = content::StoragePartitionConfig::Create(
+        browser()->GetProfile(), containers::kContainersStoragePartitionDomain,
+        container_id, browser()->GetProfile()->IsOffTheRecord());
+    ui_test_utils::NavigateToURL(&params);
+    return browser()->tab_strip_model()->GetActiveWebContents();
+  };
+
+  content::WebContents* tab_a = open_container_tab(container_a->id);
+  ASSERT_TRUE(tab_a);
+  ASSERT_EQ(container_a->id, containers::GetContainerIdForWebContents(tab_a));
+  ASSERT_TRUE(content::ExecJs(tab_a, "document.cookie = 'account=A; path=/'"));
+
+  ASSERT_TRUE(CanAddCurrentActiveTabToSidebar(browser()));
+  controller()->AddItemWithCurrentTab();
+  const size_t item_a_index = model()->GetAllSidebarItems().size() - 1;
+  EXPECT_EQ(container_a->id,
+            model()->GetAllSidebarItems()[item_a_index].container_id);
+  controller()->OnItemPressed(item_a_index);
+  ASSERT_TRUE(web_panel_controller()->HasOpenPanel());
+
+  auto wait_for_panel_container = [&](const std::string& container_id) {
+    return base::test::RunUntil([&]() {
+      content::WebContents* panel = const_cast<content::WebContents*>(
+          web_panel_controller()->panel_contents());
+      return panel && panel->GetLastCommittedURL() == url &&
+             containers::GetContainerIdForWebContents(panel) == container_id;
+    });
+  };
+
+  ASSERT_TRUE(wait_for_panel_container(container_a->id));
+  EXPECT_EQ("account=A",
+            content::EvalJs(const_cast<content::WebContents*>(
+                                web_panel_controller()->panel_contents()),
+                            "document.cookie"));
+
+  content::WebContents* tab_b = open_container_tab(container_b->id);
+  ASSERT_TRUE(tab_b);
+  ASSERT_EQ(container_b->id, containers::GetContainerIdForWebContents(tab_b));
+  ASSERT_TRUE(content::ExecJs(tab_b, "document.cookie = 'account=B; path=/'"));
+
+  ASSERT_TRUE(wait_for_panel_container(container_a->id));
+  EXPECT_EQ(item_a_index, model()->active_index());
+  EXPECT_EQ("account=A",
+            content::EvalJs(const_cast<content::WebContents*>(
+                                web_panel_controller()->panel_contents()),
+                            "document.cookie"));
+
+  ASSERT_TRUE(CanAddCurrentActiveTabToSidebar(browser()));
+  controller()->AddItemWithCurrentTab();
+  const size_t item_b_index = model()->GetAllSidebarItems().size() - 1;
+  EXPECT_EQ(container_b->id,
+            model()->GetAllSidebarItems()[item_b_index].container_id);
+  controller()->OnItemPressed(item_b_index);
+  ASSERT_TRUE(wait_for_panel_container(container_b->id));
+  EXPECT_EQ(item_b_index, model()->active_index());
+  EXPECT_EQ("account=B",
+            content::EvalJs(const_cast<content::WebContents*>(
+                                web_panel_controller()->panel_contents()),
+                            "document.cookie"));
+
+  const int tab_a_index =
+      browser()->tab_strip_model()->GetIndexOfWebContents(tab_a);
+  ASSERT_NE(TabStripModel::kNoTab, tab_a_index);
+  browser()->tab_strip_model()->ActivateTabAt(tab_a_index);
+  ASSERT_TRUE(wait_for_panel_container(container_b->id));
+  EXPECT_EQ(item_b_index, model()->active_index());
+  EXPECT_EQ("account=B",
+            content::EvalJs(const_cast<content::WebContents*>(
+                                web_panel_controller()->panel_contents()),
+                            "document.cookie"));
+}
+#endif  // BUILDFLAG(ENABLE_CONTAINERS)
 
 }  // namespace sidebar

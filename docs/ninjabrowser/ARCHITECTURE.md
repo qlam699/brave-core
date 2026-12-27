@@ -67,7 +67,9 @@ unless the Griffin first-run target-user flag is set.
 
 Item persistence: `sidebar::kSidebarItems` (`brave.sidebar.sidebar_items`).
 Custom web items store `url`, `title`, `open_in_panel`,
-`use_mobile_user_agent`.
+`use_mobile_user_agent`, and `container_id` when the item was added from a
+container tab. Empty `container_id` means default profile storage. The same
+URL may appear once per container.
 
 Built-in catalog: `brave/browser/ui/sidebar/built_in_item_catalog.cc`.
 Current built-in types include Talk, Wallet, Bookmarks, Reading List,
@@ -151,13 +153,17 @@ Open path:
 1. User clicks a web-panel sidebar item.
 2. `SidebarController::OnItemPressed()` closes any side panel without
    animation, then `ToggleWebPanel()`.
-3. A cold `OpenWebPanel()` creates a `WebContents` for the current profile.
+3. A cold `OpenWebPanel()` creates a `WebContents` in the sidebar item's
+   stored container storage partition.
 4. `WebPanelMarker` is attached **before** tab-strip insertion.
 5. The contents are inserted as a pinned background tab at index 0.
    `BraveTab` / `BraveTabContainer` hide that tab and collapse its strip
    bounds, so it does not appear as a pinned tab on the main strip.
 6. `BraveMultiContentsView::SetWebPanelContents()` shows them as an overlay
-   on top of the main page. The main contents keep their full width.
+   on top of the main page. The main contents keep their full width,
+   margins, border, and corner radii (`ShouldUseBraveWebViewRoundedCornersForContents()`
+   and `IsContentsAloneInBrowserFullscreen()` do not key off
+   `IsWebPanelVisible()`).
 7. `PreparePanelContentsForDisplay()` calls `WasShown()`, turns off
    auto-discard, and keeps the extension view type as tab contents.
 8. The URL is loaded with `NavigationController::LoadURLWithParams()`.
@@ -169,10 +175,17 @@ Hide / reopen path:
   `WebContents` stay in the strip.
 - While hidden, `WebContents::KeepPageVisible()` is held so media and
   timers keep running. Auto-discard stays off.
-- Reopening the same URL calls `ShowHiddenPanel()` and reuses that live
-  page. In-page session state is not reloaded.
-- Opening a different URL, or the same item after its URL changed, calls
+- Reopening the same item calls `ShowHiddenPanel()` and reuses that live
+  page. In-page session state is not reloaded, unless the live panel
+  page's container no longer matches the item's stored `container_id`.
+- Opening a different item, the same item after its URL changed, or the
+  same item after its stored container changed, calls
   `CloseWebPanelImmediately()` and then `OpenWebPanel()`.
+- Switching the active main tab does not reload or recreate the panel,
+  and does not restore per-tab focus onto sidebar buttons
+  (`SidebarButtonView` uses `FocusBehavior::ACCESSIBLE_ONLY` and
+  `BraveBrowserView::OnActiveTabChanged()` clears any sidebar view from
+  `ChromeWebContentsViewFocusHelper`).
 
 Destroy path:
 
@@ -225,10 +238,18 @@ Extensions:
 
 Important current facts:
 
-- The panel uses the profile's default storage partition.
-  `OpenWebPanel()` does **not** set a container / storage partition.
-- Closing the panel UI hides the page. It does not unload it.
-- Reopening the same URL shows the existing `WebContents`.
+- The panel uses the sidebar item's stored container. `CreatePanelWebContents()`
+  calls `containers::GetStoragePartitionConfigForContainerSpecifier()` and
+  `tab_util::GetSiteInstanceForNewTab()`. `AddItemWithCurrentTab()` stores
+  `GetContainerIdForWebContents()` on the item.
+- Closing the panel UI hides the page. It does not unload it. Switching the
+  main tab also leaves that live page in its stored container.
+- Reopening the same item shows the existing `WebContents` when the panel
+  container still matches the item.
+- Live check on 2026-12-27 with `pnpm start`: a Personal cookie item kept
+  the panel at `account=A` after the main tab moved to Social; opening the
+  Social item showed `account=B`; switching the main tab back to Personal
+  left the panel at `account=B`.
 - Shutdown uses `CloseWebPanelForShutdown()`, which detaches synchronously
   and skips unload handlers.
 - `WebPanelMarker` keeps the pinned panel tab out of shared pinned-tab
@@ -242,13 +263,27 @@ Important current facts:
   the panel is muted. Live check on 2026-12-27 with `pnpm start`: a
   YouTube panel video showed the speaker badge on top of the YouTube
   sidebar icon.
+- Web-panel sidebar icons also overlay that item's stored container
+  icon on the bottom-left of the favicon. The badge uses the same
+  `ContainerModel` image as the tab strip, stays put when the active
+  tab changes container, and hides when the item has no stored
+  container. Live check on 2026-12-27 with `pnpm start`: the Personal
+  cookie item kept the blue Personal badge and the Social cookie item
+  kept the purple Social badge while the main tab changed.
 
 Mini toolbar: `BraveMultiContentsViewMiniToolbar` with `Style::kWebPanel`.
 It currently shows favicon, domain, and close. Close goes through
 `SidebarWebPanelController::CloseWebPanel()` and hides the panel while
-keeping the page. Back / forward / reload are **not** on the panel
-toolbar. "Open in tab" is a sidebar item context-menu action, not a panel
-toolbar button.
+keeping the page. `BraveContentsContainerOutline::Style::kWebPanel`
+strokes both the notched web-panel ring and the outer right/bottom edges
+around the mini toolbar with a unified 2px `#0B57D0` blue border, and
+`BraveMultiContentsViewMiniToolbar::UpdateState()` reserves the 2px
+stroke in its trailing/bottom margins so text and the close icon stay
+clear of the border. All normal-window focus borders
+(`kColorBraveSplitViewActiveWebViewBorder`, `kColorLocationBarFocusRing`,
+and `ui::kColorFocusableBorderFocused`) use `#0B57D0` (2px). Back /
+forward / reload are **not** on the panel toolbar. "Open in tab" is a
+sidebar item context-menu action, not a panel toolbar button.
 
 Resize: `WebPanelResizeArea` in
 `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.cc`.
@@ -280,9 +315,12 @@ Navigation inheritance helper:
 `containers::GetStoragePartitionConfigToInherit()` in
 `brave/browser/containers/containers_navigator_utils.cc`.
 
-A new website panel that should honor a chosen container must create its
-`WebContents` with the matching `StoragePartitionConfig`. Do not invent a
-second isolation mechanism.
+The website panel uses the container stored on the sidebar item. It
+creates its `WebContents` with that item's `StoragePartitionConfig` and
+does not follow the currently selected main tab. Adding the current tab
+stores `container_id` on `SidebarItem`. Do not invent a second isolation
+mechanism. Items with an empty `container_id` open in default profile
+storage.
 
 ## Toolbar
 
@@ -332,10 +370,10 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 
 1. `kSidebarWebPanel` is now on by default for ninjabrowser.
 2. Panel mini toolbar lacks back / forward / reload / open-in-tab buttons.
-3. New panel `WebContents` is not created with a chosen container.
-4. Optional Brave features are still compiled in.
-5. Phase 5.2 focus helpers are still the existing Brave implementation and
+3. Optional Brave features are still compiled in.
+4. Phase 5.2 focus helpers are still the existing Brave implementation and
    have not had a dedicated ninjabrowser pass.
-6. The hidden-panel-tab rebuild used `pnpm run build` on 2026-12-27.
-   `unit_tests.exe` and `brave_browser_tests.exe` were still absent, so the
-   updated browser tests were not run.
+5. The latest rebuild used `pnpm run build` on 2026-12-27
+   (`chrome.dll` mtime 13:48). `unit_tests.exe` and
+   `brave_browser_tests.exe` were still absent, so the updated browser
+   tests were not run.

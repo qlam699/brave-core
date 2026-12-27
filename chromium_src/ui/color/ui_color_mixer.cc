@@ -24,7 +24,7 @@ void AddBraveUiColorMixer(ColorProvider* provider,
   // Border colors
   // --------------------------------------------------------------------------
   // For deprecated kColorId_FocusedBorderColor
-  mixer[kColorFocusableBorderFocused] = {nala::kColorPrimary40};
+  mixer[kColorFocusableBorderFocused] = {SkColorSetRGB(0x0B, 0x57, 0xD0)};
 
   // --------------------------------------------------------------------------
   // Button colors

@@ -119,7 +119,9 @@ void BraveContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
 
   using OutlineStyle = BraveContentsContainerOutline::Style;
   OutlineStyle style;
-  if (is_in_split || for_web_panel_) {
+  if (for_web_panel_) {
+    style = OutlineStyle::kWebPanel;
+  } else if (is_in_split) {
     style =
         is_active ? OutlineStyle::kSplitActive : OutlineStyle::kSplitInactive;
   } else if (!contents_corner_radii_.IsEmpty()) {

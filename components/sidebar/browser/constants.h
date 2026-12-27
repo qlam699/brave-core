@@ -19,6 +19,9 @@ inline constexpr char kSidebarItemWebPanelKey[] = "open_in_panel";
 // default desktop one. Meaningless for non-web-panel items.
 inline constexpr char kSidebarItemUseMobileUserAgentKey[] =
     "use_mobile_user_agent";
+// Container id captured when a custom web item is added. Empty or missing
+// means the default profile storage.
+inline constexpr char kSidebarItemContainerIdKey[] = "container_id";
 
 }  // namespace sidebar
 

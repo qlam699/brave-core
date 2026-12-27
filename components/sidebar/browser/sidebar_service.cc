@@ -66,6 +66,9 @@ base::DictValue SerializeItem(const SidebarItem& item) {
     dict.Set(kSidebarItemWebPanelKey,
              item.panel_type == SidebarItem::PanelType::kWebPanel);
     dict.Set(kSidebarItemUseMobileUserAgentKey, item.use_mobile_user_agent);
+    if (!item.container_id.empty()) {
+      dict.Set(kSidebarItemContainerIdKey, item.container_id);
+    }
   }
   return dict;
 }
@@ -86,6 +89,9 @@ std::optional<SidebarItem> DeserializeWebItem(const base::DictValue& dict) {
                   : SidebarItem::CreateWebTabItem(GURL(*url), title16);
   item.use_mobile_user_agent =
       dict.FindBool(kSidebarItemUseMobileUserAgentKey).value_or(false);
+  if (const auto* container_id = dict.FindString(kSidebarItemContainerIdKey)) {
+    item.container_id = *container_id;
+  }
   return item;
 }
 
@@ -213,14 +219,19 @@ void SidebarService::UpdateItem(const SidebarItem& old_item,
   const bool use_mobile_user_agent_updated =
       old_item.use_mobile_user_agent != new_item.use_mobile_user_agent;
 
-  // Sidebar can't have two items with the same url, so reject the update if
-  // the new url collides with a different, existing item.
-  if (url_updated &&
-      std::ranges::contains(items_, new_item.url, &SidebarItem::url)) {
+  // The same URL may exist in more than one container. Reject the update if
+  // the new url collides with another item in this item's container.
+  if (url_updated && std::ranges::any_of(items_, [&](const SidebarItem& item) {
+        return item.url == new_item.url &&
+               item.container_id == old_item.container_id;
+      })) {
     return;
   }
 
-  auto item_iter = std::ranges::find(items_, old_item.url, &SidebarItem::url);
+  auto item_iter = std::ranges::find_if(items_, [&](const SidebarItem& item) {
+    return item.url == old_item.url &&
+           item.container_id == old_item.container_id;
+  });
   if (item_iter == items_.end()) {
     return;
   }

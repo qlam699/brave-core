@@ -73,6 +73,7 @@ int BraveContentsContainerOutline::GetBorderThickness(Style style) {
       return kRoundedCornersContentsOutlineThickness;
     case Style::kSplitActive:
     case Style::kSplitInactive:
+    case Style::kWebPanel:
       return kSplitBorderThickness;
   }
   NOTREACHED();
@@ -90,6 +91,7 @@ int BraveContentsContainerOutline::GetStrokeThickness(Style style) {
     case Style::kSplitInactive:
       return kRoundedCornersContentsOutlineThickness;
     case Style::kSplitActive:
+    case Style::kWebPanel:
       return kSplitBorderThickness;
   }
   NOTREACHED();
@@ -199,6 +201,7 @@ ui::ColorId BraveContentsContainerOutline::GetStrokeColorId() const {
     case Style::kStandalone:
       return kColorBraveContentsOutline;
     case Style::kSplitActive:
+    case Style::kWebPanel:
       return kColorBraveSplitViewActiveWebViewBorder;
     case Style::kSplitInactive:
       return kColorBraveSplitViewInactiveWebViewBorder;
@@ -221,13 +224,15 @@ gfx::RectF BraveContentsContainerOutline::GetMiniToolbarNotch() const {
   return notch;
 }
 
-SkPath BraveContentsContainerOutline::BuildRingPath() const {
+SkPath BraveContentsContainerOutline::BuildRingPath(
+    bool include_mini_toolbar_notch) const {
   const float stroke_offset = GetStrokeOffset();
 
   gfx::RectF local_bounds(GetLocalBounds());
   local_bounds.Inset(stroke_offset);
 
-  const gfx::RectF notch = GetMiniToolbarNotch();
+  const gfx::RectF notch =
+      include_mini_toolbar_notch ? GetMiniToolbarNotch() : gfx::RectF();
 
   // Views mirrors the toolbar's logical bottom right to the physical bottom
   // left in RTL, while we paint unflipped. GetPath() always cuts the notch out
@@ -271,6 +276,14 @@ void BraveContentsContainerOutline::OnPaint(gfx::Canvas* canvas) {
   }
 
   canvas->DrawPath(BuildRingPath(), flags);
+
+  // For the web panel, also close the outer frame behind the bottom mini
+  // toolbar so the address bar is framed on all sides by the same 2px blue
+  // border as the rest of the panel.
+  if (style_ == Style::kWebPanel && !GetMiniToolbarNotch().IsEmpty()) {
+    canvas->DrawPath(BuildRingPath(/*include_mini_toolbar_notch=*/false),
+                     flags);
+  }
 }
 
 void BraveContentsContainerOutline::SetClipPath() {

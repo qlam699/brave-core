@@ -6,6 +6,8 @@
 #ifndef BRAVE_BROWSER_UI_SIDEBAR_SIDEBAR_WEB_PANEL_CONTROLLER_H_
 #define BRAVE_BROWSER_UI_SIDEBAR_SIDEBAR_WEB_PANEL_CONTROLLER_H_
 
+#include <memory>
+
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
@@ -98,11 +100,14 @@ class SidebarWebPanelController : public TabStripModelObserver,
   BraveMultiContentsView* GetMultiContentsView();
   const BraveMultiContentsView* GetMultiContentsView() const;
 
-  void OpenWebPanel(const SidebarItem& item, bool animate);
+  void OpenWebPanel(const SidebarItem& item, bool animate, bool show = true);
   void ShowHiddenPanel(const SidebarItem& item, bool animate);
   void PreparePanelContentsForDisplay();
   void KeepHiddenPanelAlive();
   void ReleaseHiddenPanelKeepAlive();
+  bool PanelMatchesItemContainer(const SidebarItem& item) const;
+  std::unique_ptr<content::WebContents> CreatePanelWebContents(
+      const SidebarItem& item);
 
   // Destroys the panel's tab right now, skipping the animation. Used when the
   // panel is being replaced, where the strip width does not change.
@@ -118,7 +123,7 @@ class SidebarWebPanelController : public TabStripModelObserver,
   void NotifyPanelAudioStateChanged();
   void OnPanelRecentlyAudibleChanged(bool was_recently_audible);
 
-  // TabStripModelObesrver:
+  // TabStripModelObserver:
   void OnTabWillBeRemoved(tabs::TabHandle tab) override;
 
   // content::WebContentsObserver:

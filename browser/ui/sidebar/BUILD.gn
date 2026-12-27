@@ -8,6 +8,7 @@ import("//brave/components/brave_news/common/buildflags/buildflags.gni")
 import("//brave/components/brave_origin/buildflags/buildflags.gni")
 import("//brave/components/brave_talk/buildflags/buildflags.gni")
 import("//brave/components/brave_wallet/common/buildflags/buildflags.gni")
+import("//brave/components/containers/buildflags/buildflags.gni")
 import("//brave/components/playlist/core/common/buildflags/buildflags.gni")
 import("//brave/components/tor/buildflags/buildflags.gni")
 import("//build/config/ui.gni")
@@ -83,6 +84,7 @@ source_set("sidebar_impl") {
     "//chrome/browser/image_fetcher",
     "//chrome/browser/profiles",
     "//chrome/browser/resource_coordinator",
+    "//chrome/browser/tab_contents",
     "//chrome/browser/search",
     "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_tabstrip",
@@ -144,6 +146,16 @@ source_set("sidebar_impl") {
     deps += [
       "//brave/components/playlist/core/browser",
       "//brave/components/playlist/core/common",
+    ]
+  }
+
+  if (enable_containers) {
+    deps += [
+      "//brave/browser/containers",
+      "//brave/components/containers/buildflags",
+      "//brave/components/containers/content/browser",
+      "//brave/components/containers/core/browser",
+      "//brave/components/containers/core/common",
     ]
   }
 }
@@ -291,6 +303,18 @@ source_set("browser_tests") {
     deps += [
       "//brave/components/brave_wallet/common",
       "//brave/components/brave_wallet/common:common_constants",
+    ]
+  }
+
+  if (enable_containers) {
+    deps += [
+      "//brave/browser/containers",
+      "//brave/components/containers/buildflags",
+      "//brave/components/containers/content/browser",
+      "//brave/components/containers/core/browser",
+      "//brave/components/containers/core/common",
+      "//brave/components/containers/core/mojom",
+      "//chrome/browser/ui/navigator",
     ]
   }
 }

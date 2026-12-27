@@ -11,6 +11,7 @@
 #include "base/check.h"
 #include "base/check_is_test.h"
 #include "base/check_op.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/i18n/case_conversion.h"
@@ -18,6 +19,10 @@
 #include "base/strings/utf_string_conversions.h"
 #include "brave/app/vector_icons/vector_icons.h"
 #include "brave/browser/profiles/profile_util.h"
+#if BUILDFLAG(ENABLE_CONTAINERS)
+#include "brave/browser/containers/containers_service_factory.h"
+#include "brave/browser/ui/containers/container_model.h"
+#endif
 #include "brave/browser/ui/color/brave_color_id.h"
 #include "brave/browser/ui/color/color_palette.h"
 #include "brave/browser/ui/sidebar/sidebar_controller.h"
@@ -29,6 +34,11 @@
 #include "brave/browser/ui/views/sidebar/sidebar_item_added_feedback_bubble.h"
 #include "brave/browser/ui/views/sidebar/sidebar_item_view.h"
 #include "brave/components/brave_talk/buildflags/buildflags.h"
+#include "brave/components/containers/buildflags/buildflags.h"
+#if BUILDFLAG(ENABLE_CONTAINERS)
+#include "brave/components/containers/core/browser/containers_service.h"
+#include "brave/components/containers/core/common/features.h"
+#endif
 #include "brave/components/sidebar/browser/pref_names.h"
 #include "brave/components/sidebar/browser/sidebar_item.h"
 #include "brave/components/sidebar/browser/sidebar_service.h"
@@ -44,6 +54,7 @@
 #include "ui/base/default_style.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/models/image_model.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/resource/resource_bundle.h"
 #include "ui/base/window_open_disposition_utils.h"
@@ -112,8 +123,29 @@ gfx::Size SidebarItemsContentsView::CalculatePreferredSize(
 void SidebarItemsContentsView::AddedToWidget() {
   View::AddedToWidget();
 
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  ObserveContainersService();
+#endif
   BuildItemViews();
 }
+
+#if BUILDFLAG(ENABLE_CONTAINERS)
+void SidebarItemsContentsView::OnContainersListChanged() {
+  UpdateContainerIcons();
+}
+
+void SidebarItemsContentsView::ObserveContainersService() {
+  auto* containers_service =
+      ContainersServiceFactory::GetForProfile(browser_->GetProfile());
+  if (!containers_service ||
+      containers_service_observation_.IsObservingSource(containers_service)) {
+    return;
+  }
+
+  containers_service_observation_.Reset();
+  containers_service_observation_.Observe(containers_service);
+}
+#endif
 
 void SidebarItemsContentsView::OnThemeChanged() {
   View::OnThemeChanged();
@@ -137,6 +169,8 @@ void SidebarItemsContentsView::OnThemeChanged() {
     SetDefaultImageFor(item);
     sidebar_model_->FetchFavicon(item);
   }
+
+  UpdateContainerIcons();
 }
 
 void SidebarItemsContentsView::Update() {
@@ -175,6 +209,37 @@ void SidebarItemsContentsView::UpdateAudioIndicators() {
   }
 }
 
+void SidebarItemsContentsView::UpdateContainerIcons() {
+  const auto& items = sidebar_model_->GetAllSidebarItems();
+  if (children().size() != items.size()) {
+    return;
+  }
+
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  containers::ContainersService* service = nullptr;
+  float scale_factor = 1.0f;
+  if (base::FeatureList::IsEnabled(containers::features::kContainers)) {
+    service = ContainersServiceFactory::GetForProfile(browser_->GetProfile());
+    if (GetWidget()) {
+      scale_factor = GetWidget()->GetCompositor()->device_scale_factor();
+    }
+  }
+#endif
+
+  for (size_t item_index = 0; item_index < items.size(); ++item_index) {
+    ui::ImageModel container_icon;
+#if BUILDFLAG(ENABLE_CONTAINERS)
+    const sidebar::SidebarItem& item = items[item_index];
+    if (service && item.is_web_panel_type() && !item.container_id.empty()) {
+      containers::ContainerModel model = containers::GetRuntimeContainerModel(
+          *service, item.container_id, scale_factor);
+      container_icon = model.icon();
+    }
+#endif
+    GetItemViewAt(item_index)->SetContainerIcon(container_icon);
+  }
+}
+
 void SidebarItemsContentsView::UpdateAllItemsViewState() {
   const auto& items = sidebar_model_->GetAllSidebarItems();
   // It's not initialized yet if child view count and items size are different.
@@ -183,6 +248,7 @@ void SidebarItemsContentsView::UpdateAllItemsViewState() {
   }
 
   UpdateAudioIndicators();
+  UpdateContainerIcons();
 
   auto active_index = sidebar_model_->active_index();
   const size_t items_num = items.size();
@@ -456,6 +522,7 @@ void SidebarItemsContentsView::AddItemView(const sidebar::SidebarItem& item,
 
   UpdateItemViewStateAt(index, false);
   UpdateAudioIndicators();
+  UpdateContainerIcons();
 }
 
 void SidebarItemsContentsView::SetDefaultImageFor(

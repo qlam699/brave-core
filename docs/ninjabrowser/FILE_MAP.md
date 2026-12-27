@@ -40,6 +40,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Sidebar Views host | `brave/browser/ui/views/sidebar/sidebar_container_view.h` `.cc` |
 | Sidebar item list UI | `brave/browser/ui/views/sidebar/sidebar_items_contents_view.cc` |
 | Sidebar item audio badge | `brave/browser/ui/views/sidebar/sidebar_item_view.h` `.cc` |
+| Sidebar item container badge | `brave/browser/ui/views/sidebar/sidebar_item_view.h` `.cc`, `sidebar_items_contents_view.h` `.cc` |
 | Sidebar browser tests | `brave/browser/ui/sidebar/sidebar_browsertest.cc` |
 | Sidebar interactive tests | `brave/browser/ui/sidebar/sidebar_interactive_ui_tests.cc` |
 
@@ -48,13 +49,16 @@ Open these files first. Paths are under `src/` unless noted.
 | Concern | Path |
 | --- | --- |
 | Panel controller | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` |
+| Panel stored container | same controller: `CreatePanelWebContents()`, `PanelMatchesItemContainer()` |
 | Hidden pinned-tab marker | `brave/browser/ui/tabs/public/web_panel_marker.h` |
 | Hide panel tab on the strip | `brave/browser/ui/views/tabs/brave_tab.cc`, `brave_tab_container.h` `.cc` |
 | Skip panel tab in switching | `brave/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml`, `brave/rewrite/chrome/browser/ui/browser_commands.cc.yaml` |
 | Skip panel tab in tab search | `brave/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml` |
 | Multi-contents host / resize | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h` `.cc` |
 | Panel container / resize handle layout | `brave/browser/ui/views/frame/split_view/brave_contents_container_view.h` `.cc` |
+| Panel outline / 2px `#0B57D0` border | `brave/browser/ui/views/frame/split_view/brave_contents_container_outline.h` `.cc` |
 | Panel mini toolbar | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h` `.cc` |
+| Focus border color mixers (`#0B57D0`) | `brave/browser/ui/tabs/brave_tab_color_mixer.cc`, `brave/browser/ui/color/brave_color_mixer.cc`, `brave/chromium_src/ui/color/ui_color_mixer.cc` |
 | Panel animations | `brave/browser/ui/views/animations/web_panel_animations.h` |
 | about:flags entry | `brave/browser/about_flags.cc` (`sidebar-web-panel`) |
 | Web panel browser tests | `brave/browser/ui/sidebar/web_panel_browsertest.cc` |
@@ -78,6 +82,10 @@ Open these files first. Paths are under `src/` unless noted.
 | Build flag | `brave/components/containers/buildflags/buildflags.gni` |
 | Runtime feature | `brave/components/containers/core/common/features.h` `.cc` |
 | Inherit storage partition | `brave/browser/containers/containers_navigator_utils.h` `.cc` |
+| Stored container partition | `brave/browser/containers/container_specifier_utils.h` `.cc` |
+| Container id for a page | `brave/components/containers/content/browser/storage_partition_utils.h` `.cc` |
+| New-tab SiteInstance helper | `brave/chromium_src/chrome/browser/tab_contents/tab_util.h` `.cc` |
+| Container icon model | `brave/browser/ui/containers/container_model.h` `.cc` |
 | Chromium navigator overlay | `brave/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc` |
 
 ## Shields / ad blocking

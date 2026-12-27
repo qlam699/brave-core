@@ -79,6 +79,7 @@
 #include "chrome/browser/ui/views/frame/top_container_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/side_panel/side_panel.h"
+#include "chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.h"
 #include "chrome/browser/ui/views/tab_search_bubble_host.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_combo_button.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.h"
@@ -244,10 +245,8 @@ bool BraveBrowserView::ShouldUseBraveWebViewRoundedCornersForContents(
   auto* multi_contents_view =
       BraveMultiContentsView::From(browser_view->multi_contents_view());
 
-  // Use rounded corners while the web panel opens.
-  if (multi_contents_view->IsWebPanelVisible()) {
-    return true;
-  }
+  // The web panel is a floating overlay, so opening or closing it must not
+  // change the main contents' border or corner radii.
 
   // Use rounded corners when browser view shows split view.
   return multi_contents_view->IsInSplitView();
@@ -887,10 +886,31 @@ void BraveBrowserView::OnActiveTabChanged(content::WebContents* old_contents,
                                           content::WebContents* new_contents,
                                           int index,
                                           int reason) {
+  // Keep sidebar buttons out of per-tab focus restoration so switching main
+  // tabs never jumps the focus ring onto a sidebar item.
+  auto clear_sidebar_stored_focus = [&](content::WebContents* contents) {
+    if (!contents || !sidebar_container_view_) {
+      return;
+    }
+    auto* focus_helper =
+        ChromeWebContentsViewFocusHelper::FromWebContents(contents);
+    if (!focus_helper) {
+      return;
+    }
+    views::View* stored_focus = focus_helper->GetStoredFocus();
+    if (stored_focus && sidebar_container_view_->Contains(stored_focus)) {
+      focus_helper->ResetStoredFocus();
+    }
+  };
+
+  clear_sidebar_stored_focus(new_contents);
+
   bool tab_change_in_split_view =
       IsTabChangeInSplitView(old_contents, new_contents);
 
   BrowserView::OnActiveTabChanged(old_contents, new_contents, index, reason);
+
+  clear_sidebar_stored_focus(old_contents);
 
   ObserveBookmarkTabHelper(new_contents);
   active_tab_will_discard_contents_subscription_ = {};

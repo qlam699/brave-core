@@ -969,9 +969,10 @@ bool BraveBrowserViewTabbedLayoutImpl::IsContentsAloneInBrowserFullscreen()
     return false;
   }
 
-  // When contents view shows split tabs or web panel, we should have
-  // roundings around contents view.
-  if (delegate().IsActiveTabSplit() || delegate().IsWebPanelVisible()) {
+  // When contents view shows split tabs, we should have roundings around
+  // contents view. The web panel overlays the contents and must not change
+  // the main contents' border or corner radii.
+  if (delegate().IsActiveTabSplit()) {
     return false;
   }
 

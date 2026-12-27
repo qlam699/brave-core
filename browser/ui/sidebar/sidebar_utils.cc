@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "base/check.h"
@@ -24,6 +25,7 @@
 #include "brave/components/brave_wallet/common/buildflags/buildflags.h"
 #include "brave/components/constants/brave_switches.h"
 #include "brave/components/constants/webui_url_constants.h"
+#include "brave/components/containers/buildflags/buildflags.h"
 #include "brave/components/sidebar/browser/pref_names.h"
 #include "brave/components/sidebar/common/features.h"
 #include "chrome/browser/browser_process.h"
@@ -52,6 +54,10 @@
 #include "brave/components/brave_wallet/common/web_ui_constants.h"
 #endif
 
+#if BUILDFLAG(ENABLE_CONTAINERS)
+#include "brave/components/containers/content/browser/storage_partition_utils.h"
+#endif
+
 namespace sidebar {
 
 using BuiltInItemType = SidebarItem::BuiltInItemType;
@@ -77,10 +83,17 @@ bool IsActiveTabNTP(content::WebContents* active_web_contents) {
          search::NavEntryIsInstantNTP(active_web_contents, entry);
 }
 
-bool IsURLAlreadyAddedToSidebar(SidebarService* service, const GURL& url) {
+bool IsURLAlreadyAddedToSidebar(SidebarService* service,
+                                const GURL& url,
+                                const std::string& container_id) {
   const GURL converted_url = ConvertURLToBuiltInItemURL(url);
   for (const auto& item : service->items()) {
-    if (item.url == converted_url) {
+    if (item.url != converted_url) {
+      continue;
+    }
+    // Built-in items are unique by URL. Custom web items are unique by URL
+    // plus the container captured when they were added.
+    if (item.is_built_in_type() || item.container_id == container_id) {
       return true;
     }
   }
@@ -149,7 +162,11 @@ bool CanAddCurrentActiveTabToSidebar(BrowserWindowInterface* browser) {
   }
 
   auto* service = GetSidebarService(browser->GetProfile());
-  if (IsURLAlreadyAddedToSidebar(service, url)) {
+  std::string container_id;
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  container_id = containers::GetContainerIdForWebContents(active_web_contents);
+#endif
+  if (IsURLAlreadyAddedToSidebar(service, url, container_id)) {
     return false;
   }
 

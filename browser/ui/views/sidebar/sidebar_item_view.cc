@@ -19,6 +19,7 @@
 #include "ui/compositor/layer.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/image/canvas_image_source.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/paint_vector_icon.h"
@@ -30,6 +31,8 @@ namespace {
 constexpr int kAudioIndicatorSize = 12;
 constexpr int kAudioIndicatorIconSize = 10;
 constexpr int kAudioIndicatorOverlap = 3;
+constexpr int kContainerIconSize = 12;
+constexpr int kContainerIconOverlap = 3;
 
 class AudioIndicatorImageSource : public gfx::CanvasImageSource {
  public:
@@ -81,6 +84,13 @@ SidebarItemView::SidebarItemView(const std::u16string& accessible_name)
   // to composite above that favicon.
   audio_indicator_view_->SetPaintToLayer();
   audio_indicator_view_->layer()->SetFillsBoundsOpaquely(false);
+
+  container_icon_view_ = AddChildView(std::make_unique<views::ImageView>());
+  container_icon_view_->SetCanProcessEventsWithinSubtree(false);
+  container_icon_view_->SetVisible(false);
+  container_icon_view_->SetProperty(views::kViewIgnoredByLayoutKey, true);
+  container_icon_view_->SetPaintToLayer();
+  container_icon_view_->layer()->SetFillsBoundsOpaquely(false);
 }
 
 SidebarItemView::~SidebarItemView() = default;
@@ -110,6 +120,24 @@ void SidebarItemView::SetAudioIndicator(AudioIndicator indicator) {
   UpdateAudioIndicatorView();
 }
 
+void SidebarItemView::SetContainerIcon(const ui::ImageModel& icon) {
+  container_icon_ = icon;
+  if (!container_icon_view_) {
+    return;
+  }
+
+  if (container_icon_.IsEmpty()) {
+    container_icon_view_->SetVisible(false);
+    return;
+  }
+
+  container_icon_view_->SetImage(container_icon_);
+  container_icon_view_->SetImageSize(
+      gfx::Size(kContainerIconSize, kContainerIconSize));
+  container_icon_view_->SetVisible(true);
+  LayoutContainerIcon();
+}
+
 void SidebarItemView::DrawHorizontalBorder(bool top) {
   DCHECK(!draw_horizontal_border_);
 
@@ -133,6 +161,10 @@ bool SidebarItemView::IsShowingAudioIndicatorForTesting() const {
 
 bool SidebarItemView::IsAudioIndicatorMutedForTesting() const {
   return audio_indicator_ == AudioIndicator::kMuted;
+}
+
+bool SidebarItemView::IsShowingContainerIconForTesting() const {
+  return container_icon_view_ && container_icon_view_->GetVisible();
 }
 
 void SidebarItemView::OnPaintBorder(gfx::Canvas* canvas) {
@@ -182,6 +214,7 @@ void SidebarItemView::OnThemeChanged() {
 void SidebarItemView::Layout(PassKey) {
   LayoutSuperclass<SidebarButtonView>(this);
   LayoutAudioIndicator();
+  LayoutContainerIcon();
 }
 
 void SidebarItemView::UpdateAudioIndicatorView() {
@@ -230,6 +263,28 @@ void SidebarItemView::LayoutAudioIndicator() {
                            std::max(0, height() - kAudioIndicatorSize));
   audio_indicator_view_->SetBounds(x, y, kAudioIndicatorSize,
                                    kAudioIndicatorSize);
+}
+
+void SidebarItemView::LayoutContainerIcon() {
+  if (!container_icon_view_ || !container_icon_view_->GetVisible()) {
+    return;
+  }
+
+  gfx::Rect icon_bounds = image_container_view()->bounds();
+  if (icon_bounds.IsEmpty()) {
+    icon_bounds =
+        gfx::Rect((width() - SidebarButtonView::kExternalIconSize) / 2,
+                  (height() - SidebarButtonView::kExternalIconSize) / 2,
+                  SidebarButtonView::kExternalIconSize,
+                  SidebarButtonView::kExternalIconSize);
+  }
+
+  const int x = std::clamp(icon_bounds.x() - kContainerIconOverlap, 0,
+                           std::max(0, width() - kContainerIconSize));
+  const int y = std::clamp(
+      icon_bounds.bottom() - kContainerIconSize + kContainerIconOverlap, 0,
+      std::max(0, height() - kContainerIconSize));
+  container_icon_view_->SetBounds(x, y, kContainerIconSize, kContainerIconSize);
 }
 
 BEGIN_METADATA(SidebarItemView)

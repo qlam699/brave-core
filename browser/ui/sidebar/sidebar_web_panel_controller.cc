@@ -6,18 +6,22 @@
 #include "brave/browser/ui/sidebar/sidebar_web_panel_controller.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/task/sequenced_task_runner.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/brave_tab_strip_model.h"
 #include "brave/browser/ui/tabs/public/web_panel_marker.h"
 #include "brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h"
+#include "brave/components/containers/buildflags/buildflags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
+#include "chrome/browser/tab_contents/tab_util.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -29,6 +33,7 @@
 #include "components/embedder_support/user_agent_utils.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/buildflags/buildflags.h"
 #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
@@ -36,6 +41,14 @@
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "extensions/browser/view_type_utils.h"
 #include "extensions/common/mojom/view_type.mojom.h"
+#endif
+
+#if BUILDFLAG(ENABLE_CONTAINERS)
+#include "brave/browser/containers/container_specifier_utils.h"
+#include "brave/components/containers/content/browser/storage_partition_utils.h"
+#include "brave/components/containers/core/browser/container_specifier.h"
+#include "brave/components/containers/core/common/features.h"
+#include "content/public/browser/storage_partition_config.h"
 #endif
 
 namespace sidebar {
@@ -86,24 +99,31 @@ SidebarWebPanelController::~SidebarWebPanelController() {
 
 void SidebarWebPanelController::ToggleWebPanel(const SidebarItem& item,
                                                bool suppress_animations) {
-  const bool same_url = panel_contents_ && panel_item_.url == item.url;
+  const bool same_item = panel_contents_ && panel_item_.url == item.url &&
+                         panel_item_.container_id == item.container_id;
 
   // Pressing the item again mid-close reverses the animation in place: the tab
   // is still there, so there is nothing to recreate.
-  if (state_ == State::kClosing && same_url) {
+  if (state_ == State::kClosing && same_item) {
     state_ = State::kOpen;
     GetMultiContentsView()->CancelWebPanelCloseAnimation();
     web_panel_state_changed_.Run();
     return;
   }
 
-  if (state_ == State::kOpen && same_url) {
+  if (state_ == State::kOpen && same_item) {
     CloseWebPanel(suppress_animations);
     return;
   }
 
-  // Reopening the same URL reuses the live page instead of loading it again.
-  if (state_ == State::kHidden && same_url) {
+  // Reopening the same item reuses the live page instead of loading it again,
+  // unless the stored container no longer matches the live panel page.
+  if (state_ == State::kHidden && same_item) {
+    if (!PanelMatchesItemContainer(item)) {
+      CloseWebPanelImmediately();
+      OpenWebPanel(item, /*animate=*/!suppress_animations);
+      return;
+    }
     ShowHiddenPanel(item, /*animate=*/!suppress_animations);
     return;
   }
@@ -129,23 +149,69 @@ bool SidebarWebPanelController::IsWebPanelOnScreen() const {
   return HasPanelTab() && (state_ == State::kOpen || state_ == State::kClosing);
 }
 
+std::unique_ptr<content::WebContents>
+SidebarWebPanelController::CreatePanelWebContents(const SidebarItem& item) {
+  Profile* profile = browser_view_->browser()->GetProfile();
+
+  scoped_refptr<content::SiteInstance> site_instance;
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  std::optional<content::StoragePartitionConfig> storage_partition_config;
+  if (!item.container_id.empty() &&
+      base::FeatureList::IsEnabled(containers::features::kContainers)) {
+    storage_partition_config =
+        containers::GetStoragePartitionConfigForContainerSpecifier(
+            profile, containers::ContainerId(item.container_id));
+  }
+  site_instance = tab_util::GetSiteInstanceForNewTab(profile, item.url,
+                                                     storage_partition_config);
+#else
+  site_instance = tab_util::GetSiteInstanceForNewTab(profile, item.url);
+#endif
+
+  content::WebContents::CreateParams create_params(profile, site_instance);
+  return content::WebContents::Create(create_params);
+}
+
+bool SidebarWebPanelController::PanelMatchesItemContainer(
+    const SidebarItem& item) const {
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  if (!base::FeatureList::IsEnabled(containers::features::kContainers) ||
+      !panel_contents_) {
+    return true;
+  }
+
+  return containers::GetContainerIdForWebContents(panel_contents_) ==
+         item.container_id;
+#else
+  return true;
+#endif
+}
+
 void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
-                                             bool animate) {
+                                             bool animate,
+                                             bool show) {
   NavigateParams nav_params(browser_view_->browser(), item.url,
                             ui::PAGE_TRANSITION_TYPED);
   nav_params.disposition = ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
   nav_params.tabstrip_index = 0;
   nav_params.tabstrip_add_types = AddTabTypes::ADD_PINNED;
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  if (!item.container_id.empty() &&
+      base::FeatureList::IsEnabled(containers::features::kContainers)) {
+    nav_params.storage_partition_config =
+        containers::GetStoragePartitionConfigForContainerSpecifier(
+            browser_view_->browser()->GetProfile(),
+            containers::ContainerId(item.container_id));
+  }
+#endif
 
   // Always pre-create the WebContents, so the exclusion marker is attached
   // before Navigate() inserts it into the tab strip. That insertion notifies
   // TabStripModelObservers (e.g. SharedPinnedTabService and
   // PinnedTabResetController) synchronously, so attaching the marker only
   // afterwards would already be too late.
-  content::WebContents::CreateParams create_params(
-      browser_view_->browser()->GetProfile());
   std::unique_ptr<content::WebContents> web_contents =
-      content::WebContents::Create(create_params);
+      CreatePanelWebContents(item);
   WebPanelMarker::CreateForWebContents(web_contents.get());
 
   content::NavigationController::LoadURLParams load_url_params(item.url);
@@ -168,9 +234,11 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
 
   panel_contents_ = nav_params.navigated_or_inserted_contents.get();
   panel_item_ = item;
-  state_ = State::kOpen;
+  state_ = show ? State::kOpen : State::kHidden;
   StartObservingPanelAudio();
-  GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
+  if (show) {
+    GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
+  }
   PreparePanelContentsForDisplay();
 
   // Navigate() skips loading `url` when `contents_to_insert` is set, so start
@@ -179,6 +247,9 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
   // and that controller expects a fully set up tab (TabFeatures, autofill
   // client, WebUI embedding context) which only the insertion provides.
   panel_contents_->GetController().LoadURLWithParams(load_url_params);
+  if (!show) {
+    KeepHiddenPanelAlive();
+  }
   web_panel_state_changed_.Run();
 }
 

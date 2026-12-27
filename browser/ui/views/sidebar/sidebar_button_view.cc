@@ -47,6 +47,9 @@ SidebarButtonView::SidebarButtonView(const std::u16string& accessible_name) {
   // to have an accessible name for screen readers to see what they are about.
   SetAccessibleName(accessible_name);
   SetTooltipText(accessible_name);
+  // Match ToolbarButton so clicking sidebar items does not trap keyboard focus
+  // on the rail or save sidebar buttons into per-tab focus restoration.
+  SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
 }
 
 SidebarButtonView::~SidebarButtonView() = default;

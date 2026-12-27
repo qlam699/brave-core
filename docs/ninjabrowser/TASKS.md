@@ -2,32 +2,41 @@
 
 Last updated: 2026-12-27.
 
-Sidebar web-panel items now show a small audio badge overlaying the
-top-right of the favicon while the live panel page is playing sound,
-including after the panel UI is hidden. Live check on 2026-12-27 with
-`pnpm start`: a YouTube panel video showed the speaker badge on top of the
-YouTube sidebar icon.
+Sidebar website items now keep the container captured when they were
+added. Live check on 2026-12-27 with `pnpm start` and
+`http://127.0.0.1:8767/?account=A` / `?account=B`: a Personal item stayed
+`account=A` after the main tab switched to Social, a Social item opened
+as `account=B`, and switching the main tab back to Personal left the
+Social panel at `account=B`. Each sidebar icon kept its own container
+badge.
 
 Status key: `todo` / `doing` / `done` / `blocked`.
 
 MVP is **not implemented**. Phase 0, Phase 1, the website-panel open path,
 web-panel keep-alive / extension support, panel Shields parity, overlay
-layout, overlay resize, and hiding the panel tab from the main strip are
-done. Sidebar website items open in the Brave web panel as a floating
+layout, overlay resize, hiding the panel tab from the main strip, the
+sidebar audio badge, Phase 6 containers, and the sidebar container badge
+are done. Sidebar website items open in the Brave web panel as a floating
 overlay. The inner edge of that overlay sits flush against the main page,
 shows a 2px dark-blue border, and can be dragged to make the panel wider
 or narrower. Closing that panel hides the UI and keeps the page, media,
 and extension scripts alive. The panel uses the same Shields/adblock path
 as the main tab. Opening the panel does not show or pin a tab on the main
-strip.
+strip. Adding a site stores that tab's container on the sidebar item.
+Later opens of that item reuse the stored container, independent of the
+currently selected main tab. Each web-panel sidebar icon shows that
+item's own container mark.
 
 ## Current next action
 
 Website items open as a resizable overlay web panel with a flush dark-blue
-inner edge, survive close/reopen, block ads the same way as the main tab,
-stay off the main tab strip, and show a sidebar audio badge while the panel
-page is playing sound. Phase 2 vertical tabs is still todo. Start the next
-unfinished phase when asked.
+inner edge, survive close/reopen in the item's stored container, block ads
+the same way as the main tab, stay off the main tab strip, show a sidebar
+audio badge while the panel page is playing sound, and show that item's
+own container icon. Switching the main tab does not change the panel
+container, sidebar focus, or sidebar badges. Phase 2 vertical tabs is
+still todo.
+Start the next unfinished phase when asked.
 
 ## Phase 0 — inspect and remember
 
@@ -63,13 +72,14 @@ Depends on D1.
 | ID | Task | Status |
 | --- | --- | --- |
 | 3.1 | Enable `kSidebarWebPanel` for ninjabrowser | done — `kSidebarWebPanel` is `FEATURE_ENABLED_BY_DEFAULT`. Existing custom tab items are migrated once to panel items. |
-| 3.2 | Add one configurable web-panel item | done — adding the current tab now stores a web-panel item with that URL. N1 default URL is still unset; no site is seeded automatically. |
+| 3.2 | Add one configurable web-panel item | done — adding the current tab now stores a web-panel item with that URL and the tab's container. N1 default URL is still unset; no site is seeded automatically. |
 | 3.3 | Load it through `SidebarWebPanelController` | done — rebuilt `brave.exe` opened `https://example.com/` in the panel. Main tab stayed `about:blank`. |
 | 3.4 | Keep `WebPanelMarker` attached before tab insertion | done — existing `OpenWebPanel()` still attaches `WebPanelMarker` before `Navigate()`. |
 | 3.5 | Block ads in the web panel the same way as the main tab | done — panel `WebContents` already uses the tab Shields path. This unofficial Component build could not load the official filter-list catalog (`BRAVE_SERVICES_KEY` empty, component updater HTTP 403), so both surfaces had empty engines. Fallback now seeds public lists, downloads `resources.json`, and opens catalog gates if the catalog stays empty. Live check on 2026-12-26: additional engine 129,017 network filters; `ads.html` showed `script=blocked fetch=blocked` on both the main tab and the web panel. |
-| 3.6 | Open the web panel as a floating overlay over the main content | done — `BraveMultiContentsView` keeps the main contents at full host width and lays the panel plus resize area on top. Live check on 2026-12-26: main tab `innerWidth=1224` with the overlay open, panel `innerWidth=396`; after close the main tab was `innerWidth=1230`. |
+| 3.6 | Open the web panel as a floating overlay over the main content | done — `BraveMultiContentsView` keeps the main contents at full host width and lays the panel plus resize area on top. Opening/closing the web panel no longer forces rounded corners or extra border/margin on the main contents (`ShouldUseBraveWebViewRoundedCornersForContents()` and `IsContentsAloneInBrowserFullscreen()` ignore `IsWebPanelVisible()`). Live check on 2026-12-27 with `pnpm start`: main web corners and border stayed square and flush before, during, and after activating the web panel. |
 | 3.7 | Keep the web panel off the main tab strip | done — the panel still lives in `TabStripModel` as a hidden pinned tab, but `BraveTabContainer` hides and collapses that tab. Live check on 2026-12-27: opening `https://example.com/` in the sidebar panel left one visible main tab, with no pinned panel tab on the strip. Tab search listed only that main tab. |
 | 3.8 | Show an audio badge on the sidebar web-panel icon while the panel page is audible | done — badge overlays the top-right of the item favicon while the live panel page is recently audible, including after hide. Mute switches the badge to the muted speaker. Live check on 2026-12-27 with `pnpm start`: a YouTube panel video showed the speaker badge on top of the YouTube sidebar icon. |
+| 3.9 | Show each web-panel item's stored container icon on its sidebar icon | done — web-panel items overlay the same `ContainerModel` icon used by tabs, at the bottom-left of the favicon. The badge uses the item's stored `container_id` and stays put when the main tab changes container. Items with no stored container stay unmarked. Live check on 2026-12-27 with `pnpm start`: the Personal cookie item kept the blue Personal badge while the Social item kept the purple Social badge, including after switching the main tab. |
 
 ## Phase 4 — panel controls
 
@@ -85,7 +95,7 @@ Depends on D2.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer above the outline, and keeps an 8px hit target. The page sits flush against the main contents, with a 2px dark-blue inner border. Live check on 2026-12-27: dragging that edge changed panel `innerWidth` to 476 then 400 while the main tab stayed `innerWidth=1224`. |
+| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer above the outline, and keeps an 8px hit target. The page sits flush against the main contents, and the entire web panel perimeter plus its bottom mini address bar share a unified 2px `#0B57D0` blue focus border (`BraveContentsContainerOutline::Style::kWebPanel`). All normal-window focus borders (`kColorBraveSplitViewActiveWebViewBorder`, `kColorLocationBarFocusRing`, `ui::kColorFocusableBorderFocused`) now use `#0B57D0` (2px). Live check on 2026-12-27 with `pnpm start`: dragging the inner edge changed panel `innerWidth` to 476 then 400 while the main tab stayed `innerWidth=1224`; zoom checks confirmed the 2px `#0B57D0` border wraps both the inactive (`127.0.0.1:8767 ×`) and active (`×`) mini toolbar cleanly without clipping. |
 | 5.2 | Preserve keyboard focus/navigation with existing helpers | todo |
 | 5.3 | Collapse/hide must not recreate the page | done — UI close/toggle hides the panel and reuses the same `WebContents`. Live check on 2026-12-26: panel session stayed `7` across close/reopen, and panel audio kept running while hidden. |
 | 5.4 | Full close still needs explicit cleanup of the panel tab/`WebContents` | done — UI close hides. `DestroyWebPanel()` / URL replace / item no longer web-panel / pinned-tab close / shutdown still remove the tab and `WebContents`. |
@@ -94,9 +104,9 @@ Depends on D2.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 6.1 | Let the user choose a container when opening a new panel | todo |
-| 6.2 | Create panel `WebContents` with the matching storage partition | todo |
-| 6.3 | Reuse `containers::GetStoragePartitionConfigToInherit()` / container APIs | todo |
+| 6.1 | Store the container when a site is added; later opens ignore the active main tab | done — user correction 2026-12-27. `AddItemWithCurrentTab()` writes `container_id` from the active tab. There is no extra container picker on the sidebar item. Switching the main tab does not change the open panel. |
+| 6.2 | Create panel `WebContents` with the item's stored storage partition | done — `CreatePanelWebContents()` builds a `SiteInstance` for the stored container. Opening a different item, or reopening an item whose live page is in another partition, recreates the panel `WebContents`. Live check on 2026-12-27 with `pnpm start`: Personal panel stayed `account=A` after the main tab moved to Social; opening the Social item showed `account=B`; switching the main tab back to Personal left the panel at `account=B`. |
+| 6.3 | Reuse container storage APIs; same URL may exist in more than one container | done — panel creation uses `GetStoragePartitionConfigForContainerSpecifier()`, `tab_util::GetSiteInstanceForNewTab()`, and `GetContainerIdForWebContents()`. Item identity is URL plus `container_id`. `WebPanelKeepsItemContainerIndependentOfMainTab` was added, but `brave_browser_tests.exe` was still absent after `pnpm run build`, so that test was not run. |
 
 ## Phase 7 — optional Brave features
 
@@ -120,6 +130,9 @@ Do this after the UI MVP builds and works.
 
 - `brave/components/sidebar/common/features.cc`
 - `brave/browser/ui/sidebar/sidebar_web_panel_controller.*`
+- `brave/browser/containers/container_specifier_utils.*`
+- `brave/components/containers/content/browser/storage_partition_utils.*`
+- `brave/chromium_src/chrome/browser/tab_contents/tab_util.*`
 - `brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.*`
 - `brave/browser/ui/views/sidebar/*` only if a default entry is required
 - tests: `web_panel_browsertest.cc`, `sidebar_browsertest.cc`

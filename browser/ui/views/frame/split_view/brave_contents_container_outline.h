@@ -24,6 +24,7 @@ class BraveContentsContainerOutline : public ContentsContainerOutline {
     kStandalone,
     kSplitActive,
     kSplitInactive,
+    kWebPanel,
   };
 
   // The inset reserved by both split styles, and the width kSplitActive
@@ -89,7 +90,7 @@ class BraveContentsContainerOutline : public ContentsContainerOutline {
   // The ring's centre line, in this view's coordinates. OnPaint() strokes it,
   // and SetClipPath() builds the toolbar's clip from the same notch, so the
   // two cannot disagree.
-  SkPath BuildRingPath() const;
+  SkPath BuildRingPath(bool include_mini_toolbar_notch = true) const;
 
   // ContentsContainerOutline:
   void OnPaint(gfx::Canvas* canvas) override;

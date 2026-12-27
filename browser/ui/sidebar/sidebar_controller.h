@@ -93,8 +93,9 @@ class SidebarController : public SidebarService::Observer,
   // If current browser doesn't have a tab for |url|, active tab will load
   // |url|. Otherwise, existing tab will be activated.
   // ShowSingletonTab() has similar functionality but it loads url in the
-  // new tab.
-  void LoadAtTab(const GURL& url);
+  // new tab. `container_id` keeps a custom item in the container captured
+  // when it was added.
+  void LoadAtTab(const GURL& url, const std::string& container_id = {});
 
   bool IsActiveIndex(std::optional<size_t> index) const;
   bool DoesBrowserHaveOpenedTabForItem(const SidebarItem& item) const;

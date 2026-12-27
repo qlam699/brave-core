@@ -6,10 +6,12 @@
 #include "brave/browser/ui/sidebar/sidebar_controller.h"
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "brave/browser/misc_metrics/profile_misc_metrics_service.h"
 #include "brave/browser/misc_metrics/profile_misc_metrics_service_factory.h"
@@ -18,7 +20,9 @@
 #include "brave/browser/ui/sidebar/sidebar_service_factory.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/sidebar/sidebar_web_panel_controller.h"
+#include "brave/browser/ui/tabs/public/web_panel_marker.h"
 #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+#include "brave/components/containers/buildflags/buildflags.h"
 #include "brave/components/sidebar/browser/pref_names.h"
 #include "brave/components/sidebar/browser/sidebar_service.h"
 #include "brave/components/sidebar/common/features.h"
@@ -37,11 +41,20 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "components/prefs/pref_service.h"
+#include "content/public/browser/web_contents.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 
 #if BUILDFLAG(ENABLE_AI_CHAT)
 #include "brave/components/ai_chat/core/browser/ai_chat_metrics.h"
 #endif  // BUILDFLAG(ENABLE_AI_CHAT)
+
+#if BUILDFLAG(ENABLE_CONTAINERS)
+#include "brave/browser/containers/container_specifier_utils.h"
+#include "brave/components/containers/content/browser/storage_partition_utils.h"
+#include "brave/components/containers/core/browser/container_specifier.h"
+#include "brave/components/containers/core/common/features.h"
+#include "content/public/browser/storage_partition_config.h"
+#endif
 
 namespace sidebar {
 
@@ -187,6 +200,14 @@ void SidebarController::OnItemPressed(
                           ui::PAGE_TRANSITION_AUTO_BOOKMARK);
     params.disposition = disposition;
     params.browser = browser_;
+#if BUILDFLAG(ENABLE_CONTAINERS)
+    if (!item.container_id.empty() &&
+        base::FeatureList::IsEnabled(containers::features::kContainers)) {
+      params.storage_partition_config =
+          containers::GetStoragePartitionConfigForContainerSpecifier(
+              profile_, containers::ContainerId(item.container_id));
+    }
+#endif
     Navigate(&params);
     return;
   }
@@ -197,7 +218,7 @@ void SidebarController::OnItemPressed(
     return;
   }
 
-  LoadAtTab(item.url);
+  LoadAtTab(item.url, item.container_id);
 }
 
 SidePanelUI* SidebarController::GetSidePanelUI() {
@@ -267,10 +288,39 @@ void SidebarController::IterateOrLoadAtActiveTab(const GURL& url) {
   tab_strip_model_->ActivateTabAt(all_index[0]);
 }
 
-void SidebarController::LoadAtTab(const GURL& url) {
+void SidebarController::LoadAtTab(const GURL& url,
+                                  const std::string& container_id) {
   auto params = GetSingletonTabNavigateParams(browser_, url);
-  int tab_index = GetIndexOfExistingTabMatchingURL(browser_, params);
-  // If browser has a tab that already loaded |item.url|, just activate it.
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  if (!container_id.empty() &&
+      base::FeatureList::IsEnabled(containers::features::kContainers)) {
+    params.storage_partition_config =
+        containers::GetStoragePartitionConfigForContainerSpecifier(
+            profile_, containers::ContainerId(container_id));
+  }
+#endif
+
+  int tab_index = -1;
+  for (int i = 0; i < tab_strip_model_->count(); ++i) {
+    content::WebContents* contents = tab_strip_model_->GetWebContentsAt(i);
+    if (!contents || WebPanelMarker::FromWebContents(contents)) {
+      continue;
+    }
+    if (contents->GetVisibleURL() != url &&
+        contents->GetLastCommittedURL() != url) {
+      continue;
+    }
+#if BUILDFLAG(ENABLE_CONTAINERS)
+    if (containers::GetContainerIdForWebContents(contents) != container_id) {
+      continue;
+    }
+#endif
+    tab_index = i;
+    break;
+  }
+
+  // If browser has a tab that already loaded |item.url| in this container,
+  // just activate it.
   if (tab_index >= 0) {
     tab_strip_model_->ActivateTabAt(tab_index);
   } else {
@@ -285,6 +335,7 @@ void SidebarController::OnItemUpdated(const SidebarItem& item,
   if (update.panel_type_updated && web_panel_controller_ &&
       web_panel_controller_->HasPanelTab() &&
       web_panel_controller_->panel_item().url == item.url &&
+      web_panel_controller_->panel_item().container_id == item.container_id &&
       !item.is_web_panel_type()) {
     // The panel item just switched away from web-panel type. Hide is not
     // enough here: the live panel tab would otherwise stay around for an item
@@ -338,9 +389,16 @@ void SidebarController::AddItemWithCurrentTab() {
   DCHECK(active_contents);
   const GURL url = active_contents->GetVisibleURL();
   const std::u16string title = active_contents->GetTitle();
-  GetSidebarService()->AddItem(IsWebPanelFeatureEnabled()
-                                   ? SidebarItem::CreateWebPanelItem(url, title)
-                                   : SidebarItem::CreateWebTabItem(url, title));
+  SidebarItem item = IsWebPanelFeatureEnabled()
+                         ? SidebarItem::CreateWebPanelItem(url, title)
+                         : SidebarItem::CreateWebTabItem(url, title);
+#if BUILDFLAG(ENABLE_CONTAINERS)
+  if (base::FeatureList::IsEnabled(containers::features::kContainers)) {
+    item.container_id =
+        containers::GetContainerIdForWebContents(active_contents);
+  }
+#endif
+  GetSidebarService()->AddItem(item);
 }
 
 void SidebarController::HandleSidePanelOpened(SidePanelEntryId id) {

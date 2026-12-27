@@ -2,7 +2,8 @@
 
 Last updated: 2026-12-27. User confirmed D1 and D2 during Phase 0. D3 and
 D4 were requested on 2026-12-26. The flush dark-blue panel edge was
-requested on 2026-12-27. D5 and D6 were requested on 2026-12-27.
+requested on 2026-12-27. D5, D6, D7, and D8 were requested on 2026-12-27.
+D7 was corrected the same day so the sidebar item keeps its own container.
 
 ## Confirmed working rules
 
@@ -27,9 +28,11 @@ already in force for agents.
 | D1 | Enable `kSidebarWebPanel` by default for ninjabrowser. | User confirmation, 2026-12-26 |
 | D2 | Keep panel `WebContents` when the panel is only collapsed/hidden. Full close still cleans up the panel tab/contents. | User confirmation, 2026-12-26 |
 | D3 | The web panel must block the same Shields/adblock rules as the main tab. | User request, 2026-12-26 |
-| D4 | Open the web panel as a floating overlay on top of the main content. Do not resize the main browser contents. | User request, 2026-12-26 |
+| D4 | Open the web panel as a floating overlay on top of the main content. Do not resize the main browser contents or change the main content's border/rounded corners when opening or closing the web panel. | User request, 2026-12-26; border rule, 2026-12-27 |
 | D5 | Keep the web panel separate from the main tab strip. Opening a panel site must not show or pin that page as a main tab. | User request, 2026-12-27 |
 | D6 | Show a small audio badge on the sidebar web-panel icon while that panel page is playing sound. | User request, 2026-12-27 |
+| D7 | Adding a site to the sidebar stores that tab's container on the item. Later opens of that item reuse the stored container and stay independent of the currently selected main tab. Opening the panel does not ask the user to pick a container. | User correction, 2026-12-27 |
+| D8 | Show the corresponding container icon on sidebar web-panel icons, matching that item's stored container, so the user can see which container that web belongs to. Switching the main tab does not change those badges. | User request, 2026-12-27; isolation correction the same day |
 
 D1 is implemented: `kSidebarWebPanel` is enabled by default.
 
@@ -68,12 +71,31 @@ switches to a muted speaker while the panel is muted. The 2026-12-27
 `pnpm start` check showed that badge on top of the YouTube sidebar icon
 while the panel video was playing.
 
+D7 is implemented: `AddItemWithCurrentTab()` stores
+`GetContainerIdForWebContents()` on the new `SidebarItem`. `OpenWebPanel()`
+creates the panel `WebContents` from that stored `container_id` through
+`GetStoragePartitionConfigForContainerSpecifier()`. The same URL can be
+added once per container. Switching the main tab does not recreate the
+panel. Same-item hide/reopen still reuses the live page while that live
+page's container still matches the item. Items added before this change
+have no `container_id`, open in default profile storage, and should be
+re-added from the desired container. The 2026-12-27 `pnpm start` check
+kept a Personal panel at `account=A` after the main tab moved to Social,
+opened the Social item as `account=B`, and left that Social panel at
+`account=B` after switching the main tab back to Personal.
+
+D8 is implemented: web-panel sidebar items overlay that item's stored
+container icon on the bottom-left of the favicon. The icon is the same
+`ContainerModel` image used by tabs. Built-in sidebar items and items
+with no stored container are unmarked. The 2026-12-27 `pnpm start` check
+kept the blue Personal badge on the Personal cookie item and the purple
+Social badge on the Social cookie item while the main tab changed.
+
 ## Not decided yet
 
 | ID | Topic | Notes |
 | --- | --- | --- |
 | N1 | Default website-panel URL | Plan says "one item with a configurable URL". Default URL is unset. |
-| N2 | Default container for a new panel | Phase 6. Current `OpenWebPanel()` uses profile default storage. |
 | N3 | Whether AI Chat stays compiled in | Toolbar currently has AI Chat. GN flag exists. |
 | N4 | P3A disable mechanism | No compile-out GN arg verified. Pref/policy exist. |
 | N5 | Compact toolbar exact control set | Layout/visibility change only; exact hidden buttons unset. |

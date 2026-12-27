@@ -104,6 +104,10 @@ struct SidebarItem {
   // Only meaningful when is_web_panel_type(). Web panels load desktop by
   // default; this requests the mobile user agent instead.
   bool use_mobile_user_agent = false;
+  // Container captured when a custom web item is added. Empty means the
+  // default profile storage. Later opens reuse this id and ignore the
+  // currently active main tab.
+  std::string container_id;
 };
 
 }  // namespace sidebar

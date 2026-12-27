@@ -203,8 +203,8 @@ bool SidebarModel::IsSidebarHasAllBuiltInItems() const {
 std::optional<size_t> SidebarModel::GetIndexOf(const SidebarItem& item) const {
   const auto items = GetAllSidebarItems();
   const auto iter = std::ranges::find_if(items, [&item](const auto& i) {
-    return (item.built_in_item_type == i.built_in_item_type &&
-            item.url == i.url);
+    return item.built_in_item_type == i.built_in_item_type &&
+           item.url == i.url && item.container_id == i.container_id;
   });
   if (iter == items.end())
     return std::nullopt;
