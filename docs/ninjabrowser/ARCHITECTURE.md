@@ -67,9 +67,10 @@ unless the Griffin first-run target-user flag is set.
 
 Item persistence: `sidebar::kSidebarItems` (`brave.sidebar.sidebar_items`).
 Custom web items store `url`, `title`, `open_in_panel`,
-`use_mobile_user_agent`, and `container_id` when the item was added from a
-container tab. Empty `container_id` means default profile storage. The same
-URL may appear once per container.
+`use_mobile_user_agent`, `freeze_timeout_minutes` (default `20`, `0` = Off),
+and `container_id` when the item was added from a container tab. Empty
+`container_id` means default profile storage. The same URL may appear once
+per container.
 
 Built-in catalog: `brave/browser/ui/sidebar/built_in_item_catalog.cc`.
 Current built-in types include Talk, Wallet, Bookmarks, Reading List,
@@ -174,22 +175,34 @@ Hide / switch / reopen path (multi-instance):
 
 - `SidebarWebPanelController` maintains one `PanelEntry` per opened
   `(url, container_id)` sidebar item (`panels_`), each with its own pinned
-  hidden tab (`WebPanelMarker`), `WebContentsObserver` audio tracking, and
-  `WebContents::KeepPageVisible()` keep-alive handle.
+  hidden tab (`WebPanelMarker`), `WebContentsObserver` audio/visibility
+  tracking, and `base::OneShotTimer` auto-freeze countdown.
 - UI `×`, clicking the active sidebar item, and side-panel swap call
   `CloseWebPanel()`, hiding the displayed panel while keeping all opened
   panel tabs alive in the background (and activating the displayed main tab
-  if the hidden panel was active in `TabStripModel`).
+  if the hidden panel was active in `TabStripModel`). Hidden panels do NOT
+  hold `KeepPageVisible()`; they enter `Visibility::HIDDEN` naturally to
+  throttle background timers/RAF/GPU while preserving DOM, session, and
+  audio playback.
 - Clicking another sidebar website item parks the currently displayed panel
-  alive in the background (`KeepAlive()` before detaching from `WebView`)
-  and shows the target item's existing `PanelEntry` or creates a new one if
-  cold — without destroying or reloading the previous site. If the previous
-  panel was the active tab in `TabStripModel`, the newly shown panel is
-  activated in `TabStripModel` so the omnibox updates immediately.
+  hidden in the background (`ScheduleFreeze()` after detaching from
+  `WebView`) and shows the target item's existing `PanelEntry` (calling
+  `CancelFreeze()` to unfreeze immediately with zero reload) or creates a
+  new one if cold — without destroying or reloading the previous site. If
+  the previous panel was the active tab in `TabStripModel`, the newly shown
+  panel is activated in `TabStripModel` so the omnibox updates immediately.
+- Hidden non-audible panels automatically freeze via
+  `WebContents::SetPageFrozen(true)` after `item.freeze_timeout_minutes`
+  (default 20 min, configurable per item via right-click `Auto-freeze`
+  submenu). Audible panels (currently or recently audible) cancel/skip
+  freezing so music/video keeps playing uninterrupted.
 - Each sidebar item with a live panel shows a subtle `#0B57D0` pill on its
-  trailing edge (short pill in background, taller pill when displayed) and
-  exposes per-item Mute/Unmute and **Close** (`DestroyWebPanelForItem()`) in
-  its right-click context menu.
+  trailing edge (short pill in background, taller pill when displayed) — or
+  a muted slate-gray pill (`#64748B` at 60% alpha) plus `0.55f` favicon
+  opacity while frozen in the background — and exposes per-item
+  `Auto-freeze`, `Freeze panel now`, `Freeze all inactive panels`,
+  Mute/Unmute, and **Close** (`DestroyWebPanelForItem()`) in its
+  right-click context menu.
 - Switching the active main tab does not reload or recreate any panel,
   and does not restore per-tab focus onto sidebar buttons
   (`SidebarButtonView` uses `FocusBehavior::ACCESSIBLE_ONLY` and
@@ -407,10 +420,13 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 1. `kSidebarWebPanel` is now on by default for ninjabrowser.
 2. Phase 2 vertical tabs (`kBraveVerticalTabsEnabled`) is not yet wired as
    the ninjabrowser default.
-3. Optional Brave features are still compiled in.
+3. Phase 7 optional Brave features (Wallet, Rewards, VPN v1/v2, News, Talk,
+   Tor, Stats updater) are now disabled in `src/out/Component/args.gn`, while
+   AI Chat (Leo) and Sync remain compiled in. P3A disable mechanism is still
+   open (N4).
 4. Phase 5.2 focus helpers are still the existing Brave implementation and
    have not had a dedicated ninjabrowser pass.
-5. The latest rebuild used `pnpm run build` on 2026-12-27
-   (`chrome.dll` mtime 17:43). `unit_tests.exe` and
+5. The latest rebuild used `pnpm run build` + `autoninja` on 2026-12-27
+   (`chrome.dll` rebuilt at 22:25). `unit_tests.exe` and
    `brave_browser_tests.exe` were still absent, so the updated browser
    tests were not run.

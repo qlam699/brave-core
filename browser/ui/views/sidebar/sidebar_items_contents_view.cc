@@ -263,7 +263,11 @@ void SidebarItemsContentsView::UpdateAllItemsViewState() {
     const bool has_live_panel =
         web_panel_controller && item.is_web_panel_type() &&
         web_panel_controller->HasPanelForItem(item);
-    GetItemViewAt(item_index)->SetHasLivePanel(has_live_panel);
+    const bool is_panel_frozen =
+        has_live_panel && web_panel_controller->IsWebPanelFrozen(item);
+    SidebarItemView* item_view = GetItemViewAt(item_index);
+    item_view->SetHasLivePanel(has_live_panel);
+    item_view->SetPanelFrozen(is_panel_frozen);
 
 #if BUILDFLAG(ENABLE_BRAVE_TALK)
     // If browser window has tab that loads brave talk, brave talk item icon
@@ -336,9 +340,40 @@ void SidebarItemsContentsView::ShowContextMenuForViewImpl(
 
     auto* web_panel_controller =
         sidebar::SidebarController::From(browser_)->GetWebPanelController();
+    const bool editable_web_panel =
+        index && *index < items.size() && items[*index].is_web_type() &&
+        items[*index].is_web_panel_type();
+    if (editable_web_panel) {
+      constexpr int kFreezeRadioGroupId = 1;
+      auto_freeze_submenu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+      auto_freeze_submenu_model_->AddRadioItem(
+          kItemFreezeTimeoutOff, u"Off (never freeze)", kFreezeRadioGroupId);
+      auto_freeze_submenu_model_->AddRadioItem(
+          kItemFreezeTimeout5Min, u"After 5 minutes", kFreezeRadioGroupId);
+      auto_freeze_submenu_model_->AddRadioItem(
+          kItemFreezeTimeout10Min, u"After 10 minutes", kFreezeRadioGroupId);
+      auto_freeze_submenu_model_->AddRadioItem(kItemFreezeTimeout20Min,
+                                               u"After 20 minutes (default)",
+                                               kFreezeRadioGroupId);
+      auto_freeze_submenu_model_->AddRadioItem(
+          kItemFreezeTimeout30Min, u"After 30 minutes", kFreezeRadioGroupId);
+      auto_freeze_submenu_model_->AddRadioItem(
+          kItemFreezeTimeout60Min, u"After 60 minutes", kFreezeRadioGroupId);
+      context_menu_model_->AddSubMenu(kItemAutoFreezeSubmenu, u"Auto-freeze",
+                                      auto_freeze_submenu_model_.get());
+    }
+
     const bool item_has_live_panel =
         index && *index < items.size() && items[*index].is_web_panel_type() &&
         web_panel_controller->HasPanelForItem(items[*index]);
+    if (item_has_live_panel &&
+        web_panel_controller->CanFreezeWebPanel(items[*index])) {
+      context_menu_model_->AddItem(kItemFreezePanelNow, u"Freeze panel now");
+    }
+    if (web_panel_controller->HasFreezableInactivePanel()) {
+      context_menu_model_->AddItem(kItemFreezeAllInactivePanels,
+                                   u"Freeze all inactive panels");
+    }
     if (item_has_live_panel) {
       const bool currently_muted =
           web_panel_controller->IsWebPanelMuted(items[*index]);
@@ -431,6 +466,78 @@ void SidebarItemsContentsView::ExecuteCommand(int command_id, int event_flags) {
         ->DestroyWebPanelForItem(items[*index]);
     return;
   }
+
+  if (command_id == kItemFreezePanelNow) {
+    const auto& items = sidebar_model_->GetAllSidebarItems();
+    sidebar::SidebarController::From(browser_)
+        ->GetWebPanelController()
+        ->FreezeWebPanelForItem(items[*index]);
+    return;
+  }
+
+  if (command_id == kItemFreezeAllInactivePanels) {
+    sidebar::SidebarController::From(browser_)
+        ->GetWebPanelController()
+        ->FreezeAllInactivePanels();
+    return;
+  }
+
+  std::optional<int> new_freeze_minutes;
+  switch (command_id) {
+    case kItemFreezeTimeoutOff:
+      new_freeze_minutes = 0;
+      break;
+    case kItemFreezeTimeout5Min:
+      new_freeze_minutes = 5;
+      break;
+    case kItemFreezeTimeout10Min:
+      new_freeze_minutes = 10;
+      break;
+    case kItemFreezeTimeout20Min:
+      new_freeze_minutes = 20;
+      break;
+    case kItemFreezeTimeout30Min:
+      new_freeze_minutes = 30;
+      break;
+    case kItemFreezeTimeout60Min:
+      new_freeze_minutes = 60;
+      break;
+    default:
+      break;
+  }
+  if (new_freeze_minutes.has_value()) {
+    const auto& items = sidebar_model_->GetAllSidebarItems();
+    const sidebar::SidebarItem old_item = items[*index];
+    sidebar::SidebarItem new_item = old_item;
+    new_item.freeze_timeout_minutes = *new_freeze_minutes;
+    GetSidebarService(browser_)->UpdateItem(old_item, new_item);
+    return;
+  }
+}
+
+bool SidebarItemsContentsView::IsCommandIdChecked(int command_id) const {
+  auto index = GetIndexOf(view_for_context_menu_);
+  const auto& items = sidebar_model_->GetAllSidebarItems();
+  if (!index || *index >= items.size()) {
+    return false;
+  }
+  const int current_minutes = items[*index].freeze_timeout_minutes;
+  switch (command_id) {
+    case kItemFreezeTimeoutOff:
+      return current_minutes == 0;
+    case kItemFreezeTimeout5Min:
+      return current_minutes == 5;
+    case kItemFreezeTimeout10Min:
+      return current_minutes == 10;
+    case kItemFreezeTimeout20Min:
+      return current_minutes == 20;
+    case kItemFreezeTimeout30Min:
+      return current_minutes == 30;
+    case kItemFreezeTimeout60Min:
+      return current_minutes == 60;
+    default:
+      return false;
+  }
 }
 
 bool SidebarItemsContentsView::IsCommandIdVisible(int command_id) const {
@@ -454,11 +561,31 @@ bool SidebarItemsContentsView::IsCommandIdVisible(int command_id) const {
     return items[*index].is_web_type();
   }
 
-  if (command_id == kItemToggleMobileUserAgent) {
+  if (command_id == kItemToggleMobileUserAgent ||
+      command_id == kItemAutoFreezeSubmenu ||
+      command_id == kItemFreezeTimeoutOff ||
+      command_id == kItemFreezeTimeout5Min ||
+      command_id == kItemFreezeTimeout10Min ||
+      command_id == kItemFreezeTimeout20Min ||
+      command_id == kItemFreezeTimeout30Min ||
+      command_id == kItemFreezeTimeout60Min) {
     // Only applies to editable web items that are currently a panel. Also
     // require is_web_type(): a built-in item can be a panel too (e.g. Brave
     // Talk), but built-in items aren't editable.
     return items[*index].is_web_type() && items[*index].is_web_panel_type();
+  }
+
+  if (command_id == kItemFreezePanelNow) {
+    auto* web_panel_controller =
+        sidebar::SidebarController::From(browser_)->GetWebPanelController();
+    return items[*index].is_web_panel_type() &&
+           web_panel_controller->CanFreezeWebPanel(items[*index]);
+  }
+
+  if (command_id == kItemFreezeAllInactivePanels) {
+    auto* web_panel_controller =
+        sidebar::SidebarController::From(browser_)->GetWebPanelController();
+    return web_panel_controller->HasFreezableInactivePanel();
   }
 
   if (command_id == kItemToggleMuteTab || command_id == kItemClosePanel) {
@@ -475,6 +602,9 @@ bool SidebarItemsContentsView::IsCommandIdVisible(int command_id) const {
 
 void SidebarItemsContentsView::OnContextMenuClosed() {
   view_for_context_menu_ = nullptr;
+  context_menu_runner_.reset();
+  context_menu_model_.reset();
+  auto_freeze_submenu_model_.reset();
 }
 
 void SidebarItemsContentsView::OnItemAdded(const sidebar::SidebarItem& item,

@@ -33,6 +33,7 @@ class SidebarItemView : public SidebarButtonView {
 
   void SetActiveState(bool active);
   void SetHasLivePanel(bool has_live_panel);
+  void SetPanelFrozen(bool frozen);
   void SetAudioIndicator(AudioIndicator indicator);
   // Empty `icon` hides the badge. Used for web-panel items so the sidebar
   // shows the container captured when that item was added.
@@ -44,6 +45,7 @@ class SidebarItemView : public SidebarButtonView {
   bool IsShowingAudioIndicatorForTesting() const;
   bool IsAudioIndicatorMutedForTesting() const;
   bool IsShowingContainerIconForTesting() const;
+  bool IsPanelFrozenForTesting() const;
 
   // SidebarButtonView overrides:
   void OnPaintBorder(gfx::Canvas* canvas) override;
@@ -54,11 +56,13 @@ class SidebarItemView : public SidebarButtonView {
 
  private:
   void UpdateAudioIndicatorView();
+  void UpdateFrozenVisualState();
   void LayoutAudioIndicator();
   void LayoutContainerIcon();
 
   bool active_ = false;
   bool has_live_panel_ = false;
+  bool is_panel_frozen_ = false;
   bool draw_horizontal_border_ = false;
   bool draw_horizontal_border_top_ = false;
   AudioIndicator audio_indicator_ = AudioIndicator::kNone;

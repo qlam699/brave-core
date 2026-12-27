@@ -78,21 +78,23 @@ P3A: no verified compile-out GN arg yet. Pref `brave.p3a.enabled` and policy
 `BraveP3AEnabled` exist. Confirm a supported disable path before changing
 P3A.
 
-After MVP UI works, candidate args to evaluate:
+Active ninjabrowser overrides in `src/out/Component/args.gn` (keeping AI Chat & Sync):
 
 ```
-enable_brave_wallet=false
-enable_brave_rewards=false
-enable_brave_vpn=false
-enable_brave_news=false
-enable_brave_talk=false
-enable_tor=false
-enable_brave_stats_updater=false
-enable_ai_chat=false
+enable_brave_wallet = false
+enable_brave_rewards = false
+enable_brave_vpn_v1 = false
+enable_brave_vpn_v2 = false
+enable_brave_news = false
+enable_brave_talk = false
+enable_tor = false
+enable_brave_stats_updater = false
 ```
 
 Only add a flag after confirming it is a real `declare_args()` in this
-checkout. Regenerating GN is required after args change.
+checkout. Regenerating GN is required after args change. Note: modifying
+`brave/base/compile_overridden_features.inc` forces a wide rebuild across
+Chromium/Blink (~21k targets) because `base/feature_internal.h` includes it.
 
 ## Tests
 

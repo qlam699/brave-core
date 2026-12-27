@@ -104,10 +104,16 @@ struct SidebarItem {
   // Only meaningful when is_web_panel_type(). Web panels load desktop by
   // default; this requests the mobile user agent instead.
   bool use_mobile_user_agent = false;
+  // Default inactivity timeout before a hidden, non-audible web panel is
+  // frozen to save CPU. 0 disables auto-freeze for that item.
+  static constexpr int kDefaultWebPanelFreezeTimeoutMinutes = 20;
+
   // Container captured when a custom web item is added. Empty means the
   // default profile storage. Later opens reuse this id and ignore the
   // currently active main tab.
   std::string container_id;
+  // Auto-freeze timeout in minutes while hidden and not audible (0 = off).
+  int freeze_timeout_minutes = kDefaultWebPanelFreezeTimeoutMinutes;
 };
 
 }  // namespace sidebar

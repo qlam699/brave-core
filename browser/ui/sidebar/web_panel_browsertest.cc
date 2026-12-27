@@ -2655,4 +2655,53 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
   EXPECT_FALSE(mini_toolbar->GetVisible());
 }
 
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelAutoFreezeAndManualFreeze) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url_a = embedded_test_server()->GetURL("/title1.html");
+  const GURL url_b = embedded_test_server()->GetURL("/title2.html");
+
+  auto* service = SidebarServiceFactory::GetForProfile(browser()->profile());
+  const SidebarItem item_a =
+      SidebarItem::CreateWebPanelItem(url_a, u"Freeze A");
+  const SidebarItem item_b =
+      SidebarItem::CreateWebPanelItem(url_b, u"Freeze B");
+  EXPECT_EQ(SidebarItem::kDefaultWebPanelFreezeTimeoutMinutes,
+            item_a.freeze_timeout_minutes);
+  service->AddItem(item_a);
+  service->AddItem(item_b);
+
+  const auto index_a = model()->GetIndexOf(item_a);
+  const auto index_b = model()->GetIndexOf(item_b);
+  ASSERT_TRUE(index_a);
+  ASSERT_TRUE(index_b);
+
+  // Open A then switch to B so A is hidden in the background.
+  controller()->OnItemPressed(*index_a);
+  ASSERT_TRUE(web_panel_controller()->HasPanelForItem(item_a));
+  controller()->OnItemPressed(*index_b);
+  ASSERT_TRUE(web_panel_controller()->HasPanelForItem(item_b));
+
+  // A is hidden and non-audible, so it can be frozen immediately.
+  EXPECT_TRUE(web_panel_controller()->CanFreezeWebPanel(item_a));
+  EXPECT_FALSE(web_panel_controller()->CanFreezeWebPanel(item_b));
+  EXPECT_TRUE(web_panel_controller()->HasFreezableInactivePanel());
+
+  web_panel_controller()->FreezeAllInactivePanels();
+  EXPECT_TRUE(web_panel_controller()->IsWebPanelFrozen(item_a));
+  EXPECT_FALSE(web_panel_controller()->IsWebPanelFrozen(item_b));
+  EXPECT_FALSE(web_panel_controller()->HasFreezableInactivePanel());
+
+  // Updating item A's timeout to 0 (Off) unfreezes it immediately.
+  SidebarItem updated_a = item_a;
+  updated_a.freeze_timeout_minutes = 0;
+  service->UpdateItem(item_a, updated_a);
+  EXPECT_FALSE(web_panel_controller()->IsWebPanelFrozen(updated_a));
+
+  // Re-freezing manually and reopening A unfreezes A on display.
+  web_panel_controller()->FreezeWebPanelForItem(updated_a);
+  EXPECT_TRUE(web_panel_controller()->IsWebPanelFrozen(updated_a));
+  controller()->OnItemPressed(*index_a);
+  EXPECT_FALSE(web_panel_controller()->IsWebPanelFrozen(updated_a));
+}
+
 }  // namespace sidebar

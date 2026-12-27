@@ -365,6 +365,11 @@ void SidebarController::OnItemUpdated(const SidebarItem& item,
     // untouched.
     web_panel_controller_->ReapplyUserAgent(item);
   }
+
+  if (update.freeze_timeout_updated && web_panel_controller_ &&
+      web_panel_controller_->HasPanelForItem(item)) {
+    web_panel_controller_->UpdateFreezeTimeout(item);
+  }
 }
 
 void SidebarController::OnShowSidebarOptionChanged(

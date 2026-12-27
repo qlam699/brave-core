@@ -31,6 +31,7 @@ struct SidebarItemUpdate {
   bool url_updated = false;
   bool panel_type_updated = false;
   bool use_mobile_user_agent_updated = false;
+  bool freeze_timeout_updated = false;
 
   bool operator==(const SidebarItemUpdate& update) const;
 };

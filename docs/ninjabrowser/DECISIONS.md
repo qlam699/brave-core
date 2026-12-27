@@ -35,6 +35,11 @@ already in force for agents.
 | D8 | Show the corresponding container icon on sidebar web-panel icons, matching that item's stored container, so the user can see which container that web belongs to. Switching the main tab does not change those badges. | User request, 2026-12-27; isolation correction the same day |
 | D9 | HTML5 fullscreen triggered by a site/player inside a sidebar web panel must stay contained inside that web panel ("fullscreen within tab") instead of putting the browser window into OS fullscreen. Main-tab fullscreen keeps normal OS fullscreen behavior. | User request, 2026-12-27 |
 | D10 | Do not show the floating bottom-right mini toolbar on sidebar web panels. Focusing the open sidebar web panel lets the main browser toolbar handle Back/Forward/Reload/Omnibox, and the sidebar icon / right-click menu handles hide/close/open-in-tab, leaving panel content unobstructed with a plain 2px border. | User request, 2026-12-27 |
+| D11 | Hidden sidebar web panels must NOT hold `WebContents::KeepPageVisible()`; let them transition naturally to `Visibility::HIDDEN` so timers throttle, 60fps RAF stops, and GPU compositor tiles free while DOM, session, and audio keep running. | User request (mục 1), 2026-12-27 |
+| D12 | Per-item Auto-freeze for hidden sidebar web panels: default 20 minutes of inactivity, configurable per sidebar item via right-click `Auto-freeze` submenu (`Off`, `5`, `10`, `20 (default)`, `30`, `60` minutes), persisted in `brave.sidebar.sidebar_items`, and never freezing audible panels (music/video). | User request (mục 2), 2026-12-27 |
+| D13 | Enable Chromium 160 `InfiniteTabsFreezing` (`kInfiniteTabsFreezing`, `kInfiniteTabsFreezingOnMemoryPressure`, `kDisablePeriodicUnfreezeOnCriticalMemoryPressure`) by default for background main tabs. | User request (mục 4), 2026-12-27 |
+| D14 | Disable unused Brave features via `args.gn` (without deleting directories): Wallet, Rewards, VPN (`v1`/`v2`), News, Talk, Tor, Stats updater. Keep AI Chat (Leo) and Sync compiled in. Do not set `is_brave_origin_branded=true`. | User request (mục 7), 2026-12-27 |
+| D15 | Show frozen visual state on sidebar web-panel icons (dimmed `0.55f` favicon opacity + muted slate-gray trailing pill) and provide right-click `Freeze panel now` / `Freeze all inactive panels` quick actions. | User request (mục 8), 2026-12-27 |
 
 D1 is implemented: `kSidebarWebPanel` is enabled by default.
 
@@ -120,7 +125,6 @@ and omnibox (`google.com`) directly to the panel.
 | ID | Topic | Notes |
 | --- | --- | --- |
 | N1 | Default website-panel URL | Plan says "one item with a configurable URL". Default URL is unset. |
-| N3 | Whether AI Chat stays compiled in | Toolbar currently has AI Chat. GN flag exists. |
 | N4 | P3A disable mechanism | No compile-out GN arg verified. Pref/policy exist. |
 | N5 | Compact toolbar exact control set | Layout/visibility change only; exact hidden buttons unset. |
 

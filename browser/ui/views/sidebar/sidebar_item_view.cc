@@ -109,6 +109,7 @@ void SidebarItemView::SetActiveState(bool active) {
   }
   active_ = active;
   SetHighlighted(active_);
+  UpdateFrozenVisualState();
   if (has_live_panel_) {
     SchedulePaint();
   }
@@ -119,6 +120,20 @@ void SidebarItemView::SetHasLivePanel(bool has_live_panel) {
     return;
   }
   has_live_panel_ = has_live_panel;
+  if (!has_live_panel_) {
+    is_panel_frozen_ = false;
+  }
+  UpdateFrozenVisualState();
+  SchedulePaint();
+}
+
+void SidebarItemView::SetPanelFrozen(bool frozen) {
+  const bool effective_frozen = frozen && has_live_panel_;
+  if (is_panel_frozen_ == effective_frozen) {
+    return;
+  }
+  is_panel_frozen_ = effective_frozen;
+  UpdateFrozenVisualState();
   SchedulePaint();
 }
 
@@ -178,13 +193,18 @@ bool SidebarItemView::IsShowingContainerIconForTesting() const {
   return container_icon_view_ && container_icon_view_->GetVisible();
 }
 
+bool SidebarItemView::IsPanelFrozenForTesting() const {
+  return is_panel_frozen_;
+}
+
 void SidebarItemView::OnPaintBorder(gfx::Canvas* canvas) {
   SidebarButtonView::OnPaintBorder(canvas);
 
   if (has_live_panel_) {
-    // Draw a subtle blue indicator pill on the trailing edge of sidebar items
-    // that currently keep a live web panel tab open (short pill in background,
-    // taller pill while displayed).
+    // Draw a subtle indicator pill on the trailing edge of sidebar items that
+    // currently keep a live web panel tab open (taller blue pill while
+    // displayed, short blue pill when awake in background, muted slate pill
+    // while frozen/sleeping).
     const float pill_width = active_ ? 3.f : 2.f;
     const float pill_height = active_ ? 14.f : 6.f;
     const float x = width() - pill_width - 1.f;
@@ -192,7 +212,10 @@ void SidebarItemView::OnPaintBorder(gfx::Canvas* canvas) {
     cc::PaintFlags pill_flags;
     pill_flags.setAntiAlias(true);
     pill_flags.setStyle(cc::PaintFlags::kFill_Style);
-    pill_flags.setColor(SkColorSetRGB(0x0B, 0x57, 0xD0));
+    const bool show_frozen_style = is_panel_frozen_ && !active_;
+    pill_flags.setColor(show_frozen_style
+                            ? SkColorSetARGB(0x99, 0x64, 0x74, 0x8B)
+                            : SkColorSetRGB(0x0B, 0x57, 0xD0));
     canvas->DrawRoundRect(gfx::RectF(x, y, pill_width, pill_height),
                           pill_width / 2.f, pill_flags);
   }
@@ -242,6 +265,24 @@ void SidebarItemView::Layout(PassKey) {
   LayoutSuperclass<SidebarButtonView>(this);
   LayoutAudioIndicator();
   LayoutContainerIcon();
+}
+
+void SidebarItemView::UpdateFrozenVisualState() {
+  views::View* icon_view = image_container_view();
+  if (!icon_view) {
+    return;
+  }
+
+  const bool show_dimmed = has_live_panel_ && is_panel_frozen_ && !active_;
+  if (show_dimmed) {
+    if (!icon_view->layer()) {
+      icon_view->SetPaintToLayer();
+      icon_view->layer()->SetFillsBoundsOpaquely(false);
+    }
+    icon_view->layer()->SetOpacity(0.55f);
+  } else if (icon_view->layer()) {
+    icon_view->layer()->SetOpacity(1.0f);
+  }
 }
 
 void SidebarItemView::UpdateAudioIndicatorView() {

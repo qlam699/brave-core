@@ -69,6 +69,7 @@ base::DictValue SerializeItem(const SidebarItem& item) {
     if (!item.container_id.empty()) {
       dict.Set(kSidebarItemContainerIdKey, item.container_id);
     }
+    dict.Set(kSidebarItemFreezeTimeoutMinutesKey, item.freeze_timeout_minutes);
   }
   return dict;
 }
@@ -92,6 +93,10 @@ std::optional<SidebarItem> DeserializeWebItem(const base::DictValue& dict) {
   if (const auto* container_id = dict.FindString(kSidebarItemContainerIdKey)) {
     item.container_id = *container_id;
   }
+  const int freeze_timeout =
+      dict.FindInt(kSidebarItemFreezeTimeoutMinutesKey)
+          .value_or(SidebarItem::kDefaultWebPanelFreezeTimeoutMinutes);
+  item.freeze_timeout_minutes = std::max(0, freeze_timeout);
   return item;
 }
 
@@ -101,7 +106,9 @@ bool SidebarItemUpdate::operator==(const SidebarItemUpdate& update) const {
   return index == update.index && title_updated == update.title_updated &&
          url_updated == update.url_updated &&
          panel_type_updated == update.panel_type_updated &&
-         use_mobile_user_agent_updated == update.use_mobile_user_agent_updated;
+         use_mobile_user_agent_updated ==
+             update.use_mobile_user_agent_updated &&
+         freeze_timeout_updated == update.freeze_timeout_updated;
 }
 
 // static
@@ -218,6 +225,9 @@ void SidebarService::UpdateItem(const SidebarItem& old_item,
   const bool panel_type_updated = old_item.panel_type != new_item.panel_type;
   const bool use_mobile_user_agent_updated =
       old_item.use_mobile_user_agent != new_item.use_mobile_user_agent;
+  const int new_freeze_timeout = std::max(0, new_item.freeze_timeout_minutes);
+  const bool freeze_timeout_updated =
+      old_item.freeze_timeout_minutes != new_freeze_timeout;
 
   // The same URL may exist in more than one container. Reject the update if
   // the new url collides with another item in this item's container.
@@ -242,11 +252,12 @@ void SidebarService::UpdateItem(const SidebarItem& old_item,
   item_iter->title = new_item.title;
   item_iter->panel_type = new_item.panel_type;
   item_iter->use_mobile_user_agent = new_item.use_mobile_user_agent;
+  item_iter->freeze_timeout_minutes = new_freeze_timeout;
 
   observers_.Notify(
       &Observer::OnItemUpdated, *item_iter,
       SidebarItemUpdate(index, title_updated, url_updated, panel_type_updated,
-                        use_mobile_user_agent_updated));
+                        use_mobile_user_agent_updated, freeze_timeout_updated));
   UpdateSidebarItemsToPrefStore();
 }
 

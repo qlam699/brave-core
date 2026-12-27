@@ -19,6 +19,8 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/brave_tab_strip_model.h"
 #include "brave/browser/ui/tabs/public/web_panel_marker.h"
@@ -39,6 +41,7 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/site_instance.h"
+#include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/buildflags/buildflags.h"
@@ -99,7 +102,7 @@ struct SidebarWebPanelController::PanelEntry
       : owner_(owner), item(item), contents(contents) {}
 
   ~PanelEntry() override {
-    ReleaseKeepAlive();
+    CancelFreeze();
     StopObservingAudio();
   }
 
@@ -122,14 +125,9 @@ struct SidebarWebPanelController::PanelEntry
     Observe(nullptr);
   }
 
-  void KeepAlive() {
-    if (!contents || keep_page_visible) {
-      return;
-    }
-    keep_page_visible = contents->KeepPageVisible();
-  }
+  bool IsHidden() const { return owner_->active_panel_ != this; }
 
-  void ReleaseKeepAlive() { keep_page_visible.RunAndReset(); }
+  bool IsFrozen() const { return is_frozen; }
 
   bool IsMuted() const { return contents && contents->IsAudioMuted(); }
 
@@ -145,12 +143,87 @@ struct SidebarWebPanelController::PanelEntry
     return contents->IsCurrentlyAudible();
   }
 
+  bool IsAudibleNowOrRecently() const {
+    return IsRecentlyAudible() || (contents && contents->IsCurrentlyAudible());
+  }
+
+  bool CanFreezeNow() const {
+    return contents && IsHidden() && !IsFrozen() && !IsAudibleNowOrRecently() &&
+           contents->GetVisibility() != content::Visibility::VISIBLE;
+  }
+
+  bool CancelFreeze() {
+    freeze_timer.Stop();
+    if (!is_frozen) {
+      return false;
+    }
+    is_frozen = false;
+    if (contents && !contents->IsBeingDestroyed() &&
+        contents->GetVisibility() != content::Visibility::VISIBLE) {
+      contents->SetPageFrozen(false);
+    }
+    return true;
+  }
+
+  bool FreezeNow() {
+    freeze_timer.Stop();
+    if (!CanFreezeNow()) {
+      return false;
+    }
+    contents->SetPageFrozen(true);
+    is_frozen = true;
+    return true;
+  }
+
+  void ScheduleFreeze() {
+    freeze_timer.Stop();
+    if (!contents || !IsHidden() || IsAudibleNowOrRecently() ||
+        item.freeze_timeout_minutes <= 0) {
+      if (CancelFreeze()) {
+        owner_->NotifyPanelStateChanged();
+      }
+      return;
+    }
+    if (IsFrozen()) {
+      return;
+    }
+    freeze_timer.Start(FROM_HERE, base::Minutes(item.freeze_timeout_minutes),
+                       base::BindOnce(&PanelEntry::OnFreezeTimerFired,
+                                      base::Unretained(this)));
+  }
+
+  void OnFreezeTimerFired() {
+    if (FreezeNow()) {
+      owner_->NotifyPanelStateChanged();
+    }
+  }
+
+  void HandleAudioStateUpdate() {
+    if (IsHidden()) {
+      if (IsAudibleNowOrRecently()) {
+        CancelFreeze();
+      } else if (!IsFrozen() && !freeze_timer.IsRunning() &&
+                 item.freeze_timeout_minutes > 0) {
+        ScheduleFreeze();
+      }
+    }
+    owner_->NotifyPanelStateChanged();
+  }
+
   // content::WebContentsObserver:
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    if (visibility == content::Visibility::VISIBLE && is_frozen) {
+      is_frozen = false;
+      freeze_timer.Stop();
+      owner_->NotifyPanelStateChanged();
+    }
+  }
+
   void OnAudioStateChanged(bool audible) override {
     if (contents && RecentlyAudibleHelper::FromWebContents(contents)) {
       return;
     }
-    owner_->NotifyPanelStateChanged();
+    HandleAudioStateUpdate();
   }
 
   void DidUpdateAudioMutingState(bool muted) override {
@@ -158,15 +231,19 @@ struct SidebarWebPanelController::PanelEntry
   }
 
   void OnRecentlyAudibleChanged(bool was_recently_audible) {
-    owner_->NotifyPanelStateChanged();
+    HandleAudioStateUpdate();
   }
 
   raw_ref<SidebarWebPanelController> owner_;
   SidebarItem item;
   raw_ptr<content::WebContents> contents = nullptr;
-  // Held while this panel is off screen so the renderer keeps media playing
-  // and timers unthrottled, just like an active background tab.
-  base::ScopedClosureRunner keep_page_visible;
+  // Schedules automatic freezing once this panel has stayed hidden and
+  // non-audible for `item.freeze_timeout_minutes`.
+  base::OneShotTimer freeze_timer;
+  // True while this hidden panel has been explicitly frozen via
+  // `WebContents::SetPageFrozen(true)` to pause background JS CPU usage
+  // without discarding or reloading the page.
+  bool is_frozen = false;
   base::CallbackListSubscription recently_audible_subscription;
 };
 
@@ -208,8 +285,9 @@ void SidebarWebPanelController::ToggleWebPanel(const SidebarItem& item,
   bool previous_panel_was_active_tab = false;
 
   // Park any currently displayed (or closing) panel in the background without
-  // destroying its WebContents. Hold KeepPageVisible() before swapping the
-  // WebView so media/timers never pause on detach.
+  // destroying its WebContents. Detaching lets it become Visibility::HIDDEN so
+  // Chromium throttles timers and frees GPU surfaces while preserving audio
+  // and in-page state, then starts its auto-freeze countdown.
   if (active_panel_) {
     auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
     previous_panel_was_active_tab =
@@ -217,10 +295,11 @@ void SidebarWebPanelController::ToggleWebPanel(const SidebarItem& item,
     if (state_ == State::kClosing) {
       GetMultiContentsView()->ResetWebPanelAnimation();
     }
-    active_panel_->KeepAlive();
-    last_active_panel_ = active_panel_;
+    PanelEntry* parked_panel = active_panel_;
+    last_active_panel_ = parked_panel;
     active_panel_ = nullptr;
     state_ = State::kClosed;
+    parked_panel->ScheduleFreeze();
   }
 
   if (existing && !PanelMatchesItemContainer(*existing, item)) {
@@ -423,7 +502,8 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
   // client, WebUI embedding context) which only the insertion provides.
   entry_ptr->contents->GetController().LoadURLWithParams(load_url_params);
   if (!show) {
-    entry_ptr->KeepAlive();
+    entry_ptr->contents->WasHidden();
+    entry_ptr->ScheduleFreeze();
   } else if (activate_in_tab_strip) {
     ActivatePanelInTabStrip(entry_ptr->contents);
   }
@@ -443,11 +523,9 @@ void SidebarWebPanelController::ShowExistingPanel(PanelEntry& entry,
   last_active_panel_ = &entry;
   state_ = State::kOpen;
 
+  entry.CancelFreeze();
   GetMultiContentsView()->SetWebPanelContents(entry.contents, animate);
   PreparePanelContentsForDisplay(entry.contents);
-  // Release KeepPageVisible() only after the WebView has attached and shown
-  // the page so visibility never drops for a frame.
-  entry.ReleaseKeepAlive();
 
   if (activate_in_tab_strip) {
     ActivatePanelInTabStrip(entry.contents);
@@ -508,6 +586,54 @@ void SidebarWebPanelController::ReapplyUserAgent(const SidebarItem& item) {
   controller.LoadOriginalRequestURL();
 }
 
+void SidebarWebPanelController::UpdateFreezeTimeout(const SidebarItem& item) {
+  PanelEntry* entry = FindPanelByItem(item);
+  if (!entry) {
+    return;
+  }
+
+  entry->item.freeze_timeout_minutes = std::max(0, item.freeze_timeout_minutes);
+  if (entry->IsHidden()) {
+    entry->ScheduleFreeze();
+  }
+}
+
+bool SidebarWebPanelController::IsWebPanelFrozen(
+    const SidebarItem& item) const {
+  const PanelEntry* entry = FindPanelByItem(item);
+  return entry && entry->IsFrozen();
+}
+
+bool SidebarWebPanelController::CanFreezeWebPanel(
+    const SidebarItem& item) const {
+  const PanelEntry* entry = FindPanelByItem(item);
+  return entry && entry->CanFreezeNow();
+}
+
+bool SidebarWebPanelController::HasFreezableInactivePanel() const {
+  return std::ranges::any_of(
+      panels_, [](const auto& entry) { return entry->CanFreezeNow(); });
+}
+
+void SidebarWebPanelController::FreezeWebPanelForItem(const SidebarItem& item) {
+  PanelEntry* entry = FindPanelByItem(item);
+  if (entry && entry->FreezeNow()) {
+    NotifyPanelStateChanged();
+  }
+}
+
+void SidebarWebPanelController::FreezeAllInactivePanels() {
+  bool any_changed = false;
+  for (const auto& entry : panels_) {
+    if (entry->FreezeNow()) {
+      any_changed = true;
+    }
+  }
+  if (any_changed) {
+    NotifyPanelStateChanged();
+  }
+}
+
 void SidebarWebPanelController::ToggleWebPanelAudioMute() {
   PanelEntry* entry = CurrentPanelEntry();
   if (!entry || !entry->contents) {
@@ -563,7 +689,6 @@ void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
     }
 
     state_ = State::kClosing;
-    active_panel_->KeepAlive();
 
     // The side panel takes this space in the same frame, so the panel has to be
     // off screen before this returns. Finishing the hide can wait.
@@ -607,7 +732,7 @@ void SidebarWebPanelController::DestroyPanelEntry(PanelEntry* entry) {
     GetMultiContentsView()->SetWebPanelContents(nullptr);
     ActivateMainContentsIfPanelWasActive(contents);
   }
-  entry->ReleaseKeepAlive();
+  entry->CancelFreeze();
   chrome::CloseWebContents(browser_view_->browser(), contents, false);
 }
 
@@ -619,7 +744,7 @@ void SidebarWebPanelController::DestroyWebPanel() {
   std::vector<content::WebContents*> to_close;
   to_close.reserve(panels_.size());
   for (const auto& entry : panels_) {
-    entry->ReleaseKeepAlive();
+    entry->CancelFreeze();
     to_close.push_back(entry->contents);
   }
 
@@ -701,12 +826,12 @@ void SidebarWebPanelController::FinishHide() {
 
   PanelEntry* hiding_entry = active_panel_;
   content::WebContents* hiding_contents = hiding_entry->contents;
-  hiding_entry->KeepAlive();
   last_active_panel_ = hiding_entry;
   active_panel_ = nullptr;
   state_ = State::kClosed;
 
   GetMultiContentsView()->SetWebPanelContents(nullptr);
+  hiding_entry->ScheduleFreeze();
   ActivateMainContentsIfPanelWasActive(hiding_contents);
   NotifyPanelStateChanged();
 }
@@ -718,7 +843,7 @@ void SidebarWebPanelController::CloseWebPanelForShutdown() {
   auto* tab_strip_model = browser_view_->browser()->GetTabStripModel();
   while (!panels_.empty()) {
     PanelEntry* entry = panels_.back().get();
-    entry->ReleaseKeepAlive();
+    entry->CancelFreeze();
 
     // chrome::CloseWebContents() hands the tab to the renderer whenever any
     // frame of the panel page has a beforeunload, unload, pagehide or

@@ -50,6 +50,26 @@ class SidebarWebPanelController : public TabStripModelObserver {
   // not be `item.url` anymore, if the user navigated within the panel).
   void ReapplyUserAgent(const SidebarItem& item);
 
+  // Applies an updated auto-freeze timeout to `item`'s live panel (canceling
+  // or rescheduling its inactivity freeze timer).
+  void UpdateFreezeTimeout(const SidebarItem& item);
+
+  // True when `item`'s live panel is currently frozen in the background.
+  bool IsWebPanelFrozen(const SidebarItem& item) const;
+
+  // True when `item` has a hidden, non-audible live panel that is not yet
+  // frozen.
+  bool CanFreezeWebPanel(const SidebarItem& item) const;
+
+  // True when at least one hidden live panel can be frozen right now.
+  bool HasFreezableInactivePanel() const;
+
+  // Immediately freezes `item`'s hidden, non-audible live panel.
+  void FreezeWebPanelForItem(const SidebarItem& item);
+
+  // Immediately freezes every hidden, non-audible live panel.
+  void FreezeAllInactivePanels();
+
   // Toggles whether the active/current panel's WebContents is playing audio
   // muted, or targets a specific sidebar item's live panel.
   void ToggleWebPanelAudioMute();

@@ -61,7 +61,8 @@ bool SidebarItem::operator==(const SidebarItem& item) const {
          built_in_item_type == item.built_in_item_type &&
          panel_type == item.panel_type &&
          use_mobile_user_agent == item.use_mobile_user_agent &&
-         container_id == item.container_id;
+         container_id == item.container_id &&
+         freeze_timeout_minutes == item.freeze_timeout_minutes;
 }
 
 bool SidebarItem::IsValidItem() const {

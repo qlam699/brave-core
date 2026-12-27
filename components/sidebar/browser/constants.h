@@ -22,6 +22,10 @@ inline constexpr char kSidebarItemUseMobileUserAgentKey[] =
 // Container id captured when a custom web item is added. Empty or missing
 // means the default profile storage.
 inline constexpr char kSidebarItemContainerIdKey[] = "container_id";
+// Auto-freeze timeout in minutes while a web panel is hidden and not audible.
+// 0 disables auto-freeze; missing defaults to 20 minutes.
+inline constexpr char kSidebarItemFreezeTimeoutMinutesKey[] =
+    "freeze_timeout_minutes";
 
 }  // namespace sidebar
 

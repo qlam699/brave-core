@@ -1,0 +1,35 @@
+diff --git a/components/performance_manager/features.cc b/components/performance_manager/features.cc
+index ccee804d728dc30b34f5d452dc3b832ceeafbae4..3978142bcb0eb46fb6ec9f12be5caba4c68fd43f 100644
+--- a/components/performance_manager/features.cc
++++ b/components/performance_manager/features.cc
+@@ -247,7 +247,7 @@ BASE_FEATURE(kFreezingFollowsDiscardOptOut, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kRecordFreezingEligibilityUKM, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+-BASE_FEATURE(kInfiniteTabsFreezing, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_OVERRIDDEN_FEATURE(kInfiniteTabsFreezing, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE_PARAM(int,
+                    kInfiniteTabsFreezing_NumProtectedTabs,
+@@ -267,8 +267,8 @@ BASE_FEATURE_PARAM(base::TimeDelta,
+                    "unfreeze_duration",
+                    base::Seconds(5));
+ 
+-BASE_FEATURE(kInfiniteTabsFreezingOnMemoryPressure,
+-             base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_OVERRIDDEN_FEATURE(kInfiniteTabsFreezingOnMemoryPressure,
++             base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE_PARAM(base::TimeDelta,
+                    kInfiniteTabsFreezingOnMemoryPressureInterval,
+@@ -316,8 +316,8 @@ BASE_FEATURE_PARAM(
+     &kInfiniteTabsFreezingOnMemoryPressure,
+     12);
+ 
+-BASE_FEATURE(kDisablePeriodicUnfreezeOnCriticalMemoryPressure,
+-             base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_OVERRIDDEN_FEATURE(kDisablePeriodicUnfreezeOnCriticalMemoryPressure,
++             base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE_PARAM(int,
+                    kDisablePeriodicUnfreezeOnCriticalMemoryPressurePercent,

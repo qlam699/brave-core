@@ -57,6 +57,15 @@ class SidebarItemsContentsView : public views::View,
     kItemEdit,
     kItemToggleOpenInPanel,
     kItemToggleMobileUserAgent,
+    kItemAutoFreezeSubmenu,
+    kItemFreezeTimeoutOff,
+    kItemFreezeTimeout5Min,
+    kItemFreezeTimeout10Min,
+    kItemFreezeTimeout20Min,
+    kItemFreezeTimeout30Min,
+    kItemFreezeTimeout60Min,
+    kItemFreezePanelNow,
+    kItemFreezeAllInactivePanels,
     kItemToggleMuteTab,
     kItemClosePanel,
     kItemRemove,
@@ -91,6 +100,7 @@ class SidebarItemsContentsView : public views::View,
 
   // ui::SimpleMenuModel::Delegate overrides:
   void ExecuteCommand(int command_id, int event_flags) override;
+  bool IsCommandIdChecked(int command_id) const override;
   bool IsCommandIdVisible(int command_id) const override;
 
   void OnItemAdded(const sidebar::SidebarItem& item,
@@ -166,6 +176,7 @@ class SidebarItemsContentsView : public views::View,
   raw_ptr<views::DragController> drag_controller_ = nullptr;
   raw_ptr<views::View> view_for_context_menu_ = nullptr;
   raw_ptr<sidebar::SidebarModel> sidebar_model_ = nullptr;
+  std::unique_ptr<ui::SimpleMenuModel> auto_freeze_submenu_model_;
   std::unique_ptr<ui::SimpleMenuModel> context_menu_model_;
   std::unique_ptr<views::MenuRunner> context_menu_runner_;
   base::RepeatingCallback<void(views::View*)>
