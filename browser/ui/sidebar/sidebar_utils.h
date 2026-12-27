@@ -109,6 +109,11 @@ void MaybeCloseWebPanelForShutdown(BrowserWindowInterface* browser);
 bool IsWebPanelTab(BrowserWindowInterface* browser,
                    const content::WebContents* contents);
 
+// True when `contents` carries `WebPanelMarker`. Unlike `IsWebPanelTab()`,
+// this is already true while the tab is being inserted, before the controller
+// records the panel contents.
+bool HasWebPanelMarker(const content::WebContents* contents);
+
 // Same, for callers that hold a tab rather than a browser window.
 bool IsWebPanelTab(tabs::TabInterface* tab);
 

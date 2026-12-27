@@ -143,12 +143,46 @@ void SidebarItemsContentsView::Update() {
   UpdateAllItemsViewState();
 }
 
+void SidebarItemsContentsView::UpdateAudioIndicators() {
+  const auto& items = sidebar_model_->GetAllSidebarItems();
+  if (children().size() != items.size()) {
+    return;
+  }
+
+  std::optional<size_t> audible_index;
+  bool muted = false;
+  if (sidebar::IsWebPanelFeatureEnabled()) {
+    auto* sidebar_controller = sidebar::SidebarController::From(browser_);
+    auto* web_panel_controller =
+        sidebar_controller ? sidebar_controller->GetCreatedWebPanelController()
+                           : nullptr;
+    if (web_panel_controller && web_panel_controller->HasPanelTab() &&
+        web_panel_controller->IsWebPanelRecentlyAudible()) {
+      audible_index =
+          sidebar_model_->GetIndexOf(web_panel_controller->panel_item());
+      muted = web_panel_controller->IsWebPanelMuted();
+    }
+  }
+
+  for (size_t item_index = 0; item_index < items.size(); ++item_index) {
+    SidebarItemView::AudioIndicator indicator =
+        SidebarItemView::AudioIndicator::kNone;
+    if (audible_index && *audible_index == item_index) {
+      indicator = muted ? SidebarItemView::AudioIndicator::kMuted
+                        : SidebarItemView::AudioIndicator::kPlaying;
+    }
+    GetItemViewAt(item_index)->SetAudioIndicator(indicator);
+  }
+}
+
 void SidebarItemsContentsView::UpdateAllItemsViewState() {
   const auto& items = sidebar_model_->GetAllSidebarItems();
   // It's not initialized yet if child view count and items size are different.
   if (children().size() != items.size()) {
     return;
   }
+
+  UpdateAudioIndicators();
 
   auto active_index = sidebar_model_->active_index();
   const size_t items_num = items.size();
@@ -421,6 +455,7 @@ void SidebarItemsContentsView::AddItemView(const sidebar::SidebarItem& item,
   }
 
   UpdateItemViewStateAt(index, false);
+  UpdateAudioIndicators();
 }
 
 void SidebarItemsContentsView::SetDefaultImageFor(

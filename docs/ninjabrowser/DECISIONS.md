@@ -1,7 +1,8 @@
 # Decisions
 
-Last updated: 2026-12-26. User confirmed D1 and D2 during Phase 0. D3 and
-D4 were requested the same day.
+Last updated: 2026-12-27. User confirmed D1 and D2 during Phase 0. D3 and
+D4 were requested on 2026-12-26. The flush dark-blue panel edge was
+requested on 2026-12-27. D5 and D6 were requested on 2026-12-27.
 
 ## Confirmed working rules
 
@@ -27,6 +28,8 @@ already in force for agents.
 | D2 | Keep panel `WebContents` when the panel is only collapsed/hidden. Full close still cleans up the panel tab/contents. | User confirmation, 2026-12-26 |
 | D3 | The web panel must block the same Shields/adblock rules as the main tab. | User request, 2026-12-26 |
 | D4 | Open the web panel as a floating overlay on top of the main content. Do not resize the main browser contents. | User request, 2026-12-26 |
+| D5 | Keep the web panel separate from the main tab strip. Opening a panel site must not show or pin that page as a main tab. | User request, 2026-12-27 |
+| D6 | Show a small audio badge on the sidebar web-panel icon while that panel page is playing sound. | User request, 2026-12-27 |
 
 D1 is implemented: `kSidebarWebPanel` is enabled by default.
 
@@ -48,6 +51,22 @@ D4 is implemented: `BraveMultiContentsView` lays the panel and its resize
 area over the main contents. The 2026-12-26 live check kept the main tab
 at full width while the overlay panel was open. The same overlay can be
 resized by dragging its inner edge; that drag changes only the panel width.
+On 2026-12-27 that inner edge was tightened so the panel page sits flush
+against the main content, with a 2px dark-blue border and the same drag
+resize.
+
+D5 is implemented: the panel remains a marked pinned tab in
+`TabStripModel` so keep-alive, Shields, and session rules still apply, but
+the main strip, tab search, and tab-switching commands skip that tab. The
+2026-12-27 live check opened `https://example.com/` in the sidebar panel
+and the main strip still showed only the user's Example Domain tab.
+
+D6 is implemented: the sidebar item for the live web panel shows a small
+speaker badge overlaying the top-right of its favicon while that page is
+recently audible. The badge stays visible after the panel UI is hidden, and
+switches to a muted speaker while the panel is muted. The 2026-12-27
+`pnpm start` check showed that badge on top of the YouTube sidebar icon
+while the panel video was playing.
 
 ## Not decided yet
 

@@ -389,21 +389,30 @@ void SidebarController::OnWebPanelStateChanged() {
   if (web_panel_controller_->HasOpenPanel()) {
     sidebar_model_->SetActiveIndex(
         sidebar_model_->GetIndexOf(web_panel_controller_->panel_item()));
-    return;
+  } else {
+    // Panel closed. Only clear if the active item is still the panel's - a side
+    // panel may already have taken over the active state.
+    const auto index = sidebar_model_->active_index();
+    if (index &&
+        sidebar_model_->GetAllSidebarItems()[*index].is_web_panel_type()) {
+      sidebar_model_->SetActiveIndex(std::nullopt);
+    }
   }
 
-  // Panel closed. Only clear if the active item is still the panel's - a side
-  // panel may already have taken over the active state.
-  const auto index = sidebar_model_->active_index();
-  if (index &&
-      sidebar_model_->GetAllSidebarItems()[*index].is_web_panel_type()) {
-    sidebar_model_->SetActiveIndex(std::nullopt);
+  // Audio can keep playing after the panel UI is hidden, so the item badge has
+  // to refresh even when the active index does not change.
+  if (sidebar_) {
+    sidebar_->UpdateSidebarItemsState();
   }
 }
 
 void SidebarController::SetSidebar(Sidebar& sidebar) {
   DCHECK(!sidebar_);
   sidebar_ = &sidebar;
+}
+
+SidebarWebPanelController* SidebarController::GetCreatedWebPanelController() {
+  return web_panel_controller_.get();
 }
 
 SidebarWebPanelController* SidebarController::GetWebPanelController() {

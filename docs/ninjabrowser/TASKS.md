@@ -1,22 +1,33 @@
 # Tasks
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
+
+Sidebar web-panel items now show a small audio badge overlaying the
+top-right of the favicon while the live panel page is playing sound,
+including after the panel UI is hidden. Live check on 2026-12-27 with
+`pnpm start`: a YouTube panel video showed the speaker badge on top of the
+YouTube sidebar icon.
 
 Status key: `todo` / `doing` / `done` / `blocked`.
 
 MVP is **not implemented**. Phase 0, Phase 1, the website-panel open path,
 web-panel keep-alive / extension support, panel Shields parity, overlay
-layout, and overlay resize are done. Sidebar website items open in the Brave
-web panel as a floating overlay. The inner edge of that overlay can be
-dragged to make the panel wider or narrower. Closing that panel hides the UI
-and keeps the page, media, and extension scripts alive. The panel uses the
-same Shields/adblock path as the main tab.
+layout, overlay resize, and hiding the panel tab from the main strip are
+done. Sidebar website items open in the Brave web panel as a floating
+overlay. The inner edge of that overlay sits flush against the main page,
+shows a 2px dark-blue border, and can be dragged to make the panel wider
+or narrower. Closing that panel hides the UI and keeps the page, media,
+and extension scripts alive. The panel uses the same Shields/adblock path
+as the main tab. Opening the panel does not show or pin a tab on the main
+strip.
 
 ## Current next action
 
-Website items open as a resizable overlay web panel, survive close/reopen,
-and block ads the same way as the main tab on this build. Phase 2 vertical
-tabs is still todo. Start the next unfinished phase when asked.
+Website items open as a resizable overlay web panel with a flush dark-blue
+inner edge, survive close/reopen, block ads the same way as the main tab,
+stay off the main tab strip, and show a sidebar audio badge while the panel
+page is playing sound. Phase 2 vertical tabs is still todo. Start the next
+unfinished phase when asked.
 
 ## Phase 0 — inspect and remember
 
@@ -57,6 +68,8 @@ Depends on D1.
 | 3.4 | Keep `WebPanelMarker` attached before tab insertion | done — existing `OpenWebPanel()` still attaches `WebPanelMarker` before `Navigate()`. |
 | 3.5 | Block ads in the web panel the same way as the main tab | done — panel `WebContents` already uses the tab Shields path. This unofficial Component build could not load the official filter-list catalog (`BRAVE_SERVICES_KEY` empty, component updater HTTP 403), so both surfaces had empty engines. Fallback now seeds public lists, downloads `resources.json`, and opens catalog gates if the catalog stays empty. Live check on 2026-12-26: additional engine 129,017 network filters; `ads.html` showed `script=blocked fetch=blocked` on both the main tab and the web panel. |
 | 3.6 | Open the web panel as a floating overlay over the main content | done — `BraveMultiContentsView` keeps the main contents at full host width and lays the panel plus resize area on top. Live check on 2026-12-26: main tab `innerWidth=1224` with the overlay open, panel `innerWidth=396`; after close the main tab was `innerWidth=1230`. |
+| 3.7 | Keep the web panel off the main tab strip | done — the panel still lives in `TabStripModel` as a hidden pinned tab, but `BraveTabContainer` hides and collapses that tab. Live check on 2026-12-27: opening `https://example.com/` in the sidebar panel left one visible main tab, with no pinned panel tab on the strip. Tab search listed only that main tab. |
+| 3.8 | Show an audio badge on the sidebar web-panel icon while the panel page is audible | done — badge overlays the top-right of the item favicon while the live panel page is recently audible, including after hide. Mute switches the badge to the muted speaker. Live check on 2026-12-27 with `pnpm start`: a YouTube panel video showed the speaker badge on top of the YouTube sidebar icon. |
 
 ## Phase 4 — panel controls
 
@@ -72,7 +85,7 @@ Depends on D2.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer, and is 8px wide. Live check on 2026-12-26: dragging the inner edge changed panel `innerWidth` 396 → 467 → 378 while the main tab stayed `innerWidth=1224`. |
+| 5.1 | Keep using `WebPanelResizeArea` | done — the overlay handle lives inside the panel container, paints to a layer above the outline, and keeps an 8px hit target. The page sits flush against the main contents, with a 2px dark-blue inner border. Live check on 2026-12-27: dragging that edge changed panel `innerWidth` to 476 then 400 while the main tab stayed `innerWidth=1224`. |
 | 5.2 | Preserve keyboard focus/navigation with existing helpers | todo |
 | 5.3 | Collapse/hide must not recreate the page | done — UI close/toggle hides the panel and reuses the same `WebContents`. Live check on 2026-12-26: panel session stayed `7` across close/reopen, and panel audio kept running while hidden. |
 | 5.4 | Full close still needs explicit cleanup of the panel tab/`WebContents` | done — UI close hides. `DestroyWebPanel()` / URL replace / item no longer web-panel / pinned-tab close / shutdown still remove the tab and `WebContents`. |

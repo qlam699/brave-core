@@ -53,6 +53,7 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/recently_audible_helper.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_id.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry_scope.h"
@@ -456,9 +457,9 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResize) {
         resize_area, multi_contents_view, resize_area->GetLocalBounds());
     return contents_container->width() == multi_contents_view->width() &&
            (panel_on_left
-                ? (resize_bounds.x() == panel_width &&
+                ? (resize_bounds.right() == panel_width &&
                    resize_bounds.x() > contents_container->bounds().x())
-                : (resize_bounds.right() ==
+                : (resize_bounds.x() ==
                        multi_contents_view->width() - panel_width &&
                    resize_bounds.right() <
                        contents_container->bounds().right()));
@@ -473,15 +474,15 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResize) {
   const int initial_width = multi_contents_view->web_panel_width_for_testing();
 
   // Both the panel and the contents area keep a usable width, so the two
-  // clamps together always leave room for the other side plus the resize area.
+  // clamps together always leave room for the other side. The resize handle
+  // overlays the panel and does not consume extra host width.
   multi_contents_view->OnWebPanelResize(widen * 1000, /*done_resizing=*/true);
   const int max_width = multi_contents_view->web_panel_width_for_testing();
   multi_contents_view->OnWebPanelResize(-widen * 1000, /*done_resizing=*/true);
   const int min_width = multi_contents_view->web_panel_width_for_testing();
   EXPECT_GT(min_width, 0);
   EXPECT_LT(min_width, max_width);
-  EXPECT_EQ(multi_contents_view->width(),
-            min_width + resize_area->width() + max_width);
+  EXPECT_EQ(multi_contents_view->width(), min_width + max_width);
 
   // The exact widths below only hold clear of both clamps.
   multi_contents_view->SetWebPanelWidth(initial_width);
@@ -557,8 +558,8 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResizeThenShrinkHost) {
   // What's on screen, as opposed to the stored width.
   auto displayed_panel_width = [&]() {
     const gfx::Rect resize_bounds = resize_bounds_in_host();
-    return on_left ? resize_bounds.x()
-                   : multi_contents_view->width() - resize_bounds.right();
+    return on_left ? resize_bounds.right()
+                   : multi_contents_view->width() - resize_bounds.x();
   };
 
   multi_contents_view->OnWebPanelResize(on_left ? kHostWidth : -kHostWidth,
@@ -582,9 +583,9 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelResizeThenShrinkHost) {
   EXPECT_GT(contents_container->width(), 0);
   EXPECT_EQ(contents_container->width(), multi_contents_view->width());
   if (on_left) {
-    EXPECT_EQ(shrunk_resize_bounds.x(), displayed_panel_width());
+    EXPECT_EQ(shrunk_resize_bounds.right(), displayed_panel_width());
   } else {
-    EXPECT_EQ(shrunk_resize_bounds.right(),
+    EXPECT_EQ(shrunk_resize_bounds.x(),
               multi_contents_view->width() - displayed_panel_width());
   }
 
@@ -651,10 +652,10 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, WebPanelPositionInRTLTest) {
         resize_bounds.x() <
         contents_container->bounds().x() + contents_container->width() / 2;
     if (leading) {
-      EXPECT_EQ(resize_bounds.x(),
+      EXPECT_EQ(resize_bounds.right(),
                 multi_contents_view->web_panel_width_for_testing());
     } else {
-      EXPECT_EQ(resize_bounds.right(),
+      EXPECT_EQ(resize_bounds.x(),
                 multi_contents_view->width() -
                     multi_contents_view->web_panel_width_for_testing());
     }
@@ -918,6 +919,51 @@ IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest, MuteTabMenuEntryTest) {
   web_panel_controller()->ToggleWebPanelAudioMute();
   EXPECT_FALSE(panel_contents->IsAudioMuted());
   EXPECT_FALSE(web_panel_controller()->IsWebPanelMuted());
+}
+
+// A live panel page that is playing audio marks its sidebar icon, including
+// after the panel UI is hidden and the page is kept alive.
+IN_PROC_BROWSER_TEST_F(WebPanelBrowserTest,
+                       AudiblePanelShowsSidebarAudioBadge) {
+  OpenWebPanel(GURL(kTestWebPanelURL));
+  const size_t index = model()->GetAllSidebarItems().size() - 1;
+  auto items_contents_view = GetSidebarItemsContentsView(controller());
+  auto* item_view = views::AsViewClass<SidebarItemView>(
+      items_contents_view->children()[index].get());
+  ASSERT_TRUE(item_view);
+  EXPECT_FALSE(item_view->IsShowingAudioIndicatorForTesting());
+
+  auto* panel_contents = web_panel_controller()->panel_contents();
+  ASSERT_TRUE(panel_contents);
+  base::ScopedClosureRunner audible = panel_contents->MarkAudible();
+  EXPECT_TRUE(web_panel_controller()->IsWebPanelRecentlyAudible());
+  EXPECT_TRUE(item_view->IsShowingAudioIndicatorForTesting());
+  EXPECT_FALSE(item_view->IsAudioIndicatorMutedForTesting());
+
+  web_panel_controller()->ToggleWebPanelAudioMute();
+  EXPECT_TRUE(web_panel_controller()->IsWebPanelMuted());
+  EXPECT_TRUE(item_view->IsShowingAudioIndicatorForTesting());
+  EXPECT_TRUE(item_view->IsAudioIndicatorMutedForTesting());
+
+  web_panel_controller()->ToggleWebPanelAudioMute();
+  EXPECT_FALSE(item_view->IsAudioIndicatorMutedForTesting());
+
+  controller()->OnItemPressed(index);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return !web_panel_controller()->HasOpenPanel(); }));
+  EXPECT_TRUE(web_panel_controller()->HasPanelTab());
+  EXPECT_TRUE(item_view->IsShowingAudioIndicatorForTesting());
+
+  audible.RunAndReset();
+  EXPECT_TRUE(web_panel_controller()->IsWebPanelRecentlyAudible());
+  EXPECT_TRUE(item_view->IsShowingAudioIndicatorForTesting());
+
+  RecentlyAudibleHelper* audible_helper =
+      RecentlyAudibleHelper::FromWebContents(panel_contents);
+  ASSERT_TRUE(audible_helper);
+  audible_helper->SetNotRecentlyAudibleForTesting();
+  EXPECT_FALSE(web_panel_controller()->IsWebPanelRecentlyAudible());
+  EXPECT_FALSE(item_view->IsShowingAudioIndicatorForTesting());
 }
 
 // The mini toolbar's close button has to dismiss the panel the same way the
@@ -1673,10 +1719,7 @@ class WebPanelAnimationBrowserTest : public WebPanelBrowserTest {
     auto* multi_contents_view = GetBraveMultiContentsView();
     auto* container =
         multi_contents_view->GetWebPanelContainerForTesting();  // IN-TEST
-    auto* contents =
-        multi_contents_view->GetWebPanelContentsViewForTesting();  // IN-TEST
-    return container && container->GetVisible() && contents ? contents->width()
-                                                            : 0;
+    return container && container->GetVisible() ? container->width() : 0;
   }
 
   int LaidOutContentsWidth() {
@@ -1693,8 +1736,8 @@ class WebPanelAnimationBrowserTest : public WebPanelBrowserTest {
     auto* resize_area =
         multi_contents_view->web_panel_resize_area_for_testing();  // IN-TEST
     EXPECT_EQ(multi_contents_view->width(), LaidOutContentsWidth());
-    EXPECT_LE(LaidOutPanelWidth() + resize_area->width(),
-              multi_contents_view->width());
+    EXPECT_LE(LaidOutPanelWidth(), multi_contents_view->width());
+    EXPECT_TRUE(resize_area);
   }
 
  private:

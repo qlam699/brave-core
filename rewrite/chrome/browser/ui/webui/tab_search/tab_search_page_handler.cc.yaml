@@ -4,6 +4,30 @@
 # You can obtain one at https://mozilla.org/MPL/2.0/.
 
 substitutions:
+  - description: Include the web-panel marker used to hide the panel tab.
+    add_include:
+      header:
+        - brave/browser/ui/tabs/public/web_panel_marker.h
+
+  - description: |
+      Tab search lists the user's tabs. The sidebar web panel is not one of
+      them, even though it is backed by a pinned tab.
+    regex:
+      re_pattern: 'tab_interface->GetContents\(\)->GetController\(\)\.GetLastCommittedEntry\(\)'
+      replace: |-
+        tab_interface->GetContents()->GetController().GetLastCommittedEntry() &&
+                !WebPanelMarker::FromWebContents(tab_interface->GetContents())
+
+  - description: |
+      Incremental tab-search updates must also ignore the hidden web-panel tab.
+    add_before_line:
+      line:
+        '  TRACE_EVENT0("browser", "TabSearchPageHandler:OnTabDataChanged");'
+      code: |2-
+          if (WebPanelMarker::FromWebContents(tab->GetContents())) {
+            return;
+          }
+
   - description: |-
       Rename TabSearchPageHandler so Brave can subclass it.
 

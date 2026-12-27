@@ -10,8 +10,10 @@
 #include <vector>
 
 #include "base/check_deref.h"
+#include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "content/public/browser/web_contents.h"
 #include "ui/base/base_window.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
@@ -37,8 +39,10 @@ TabCyclingController* TabCyclingController::From(
 }
 
 tabs::TabInterface* TabCyclingController::AdvanceCycle(Direction direction) {
-  std::erase_if(mru_tabs_,
-                [](tabs::TabHandle handle) { return !handle.Get(); });
+  std::erase_if(mru_tabs_, [](tabs::TabHandle handle) {
+    tabs::TabInterface* tab = handle.Get();
+    return !tab || sidebar::HasWebPanelMarker(tab->GetContents());
+  });
   if (mru_tabs_.size() <= 1) {
     Stop();
     return nullptr;
@@ -109,6 +113,9 @@ void TabCyclingController::OnTabStripModelChanged(
     for (const auto& contents :
          std::views::reverse(change.GetInsert()->contents)) {
       const tabs::TabHandle handle = contents.tab->GetHandle();
+      if (sidebar::HasWebPanelMarker(contents.tab->GetContents())) {
+        continue;
+      }
       if (!std::ranges::contains(mru_tabs_, handle)) {
         mru_tabs_.push_back(handle);
       }

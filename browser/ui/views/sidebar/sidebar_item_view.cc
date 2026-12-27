@@ -5,17 +5,83 @@
 
 #include "brave/browser/ui/views/sidebar/sidebar_item_view.h"
 
+#include <algorithm>
+
 #include "base/check.h"
+#include "brave/app/vector_icons/vector_icons.h"
 #include "brave/browser/ui/color/brave_color_id.h"
-#include "brave/grit/brave_theme_resources.h"
+#include "cc/paint/paint_flags.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/views/event_utils.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
-#include "ui/base/resource/resource_bundle.h"
+#include "ui/base/models/image_model.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/image/canvas_image_source.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/paint_vector_icon.h"
+#include "ui/views/controls/image_view.h"
+#include "ui/views/view_class_properties.h"
+
+namespace {
+
+constexpr int kAudioIndicatorSize = 12;
+constexpr int kAudioIndicatorIconSize = 10;
+constexpr int kAudioIndicatorOverlap = 3;
+
+class AudioIndicatorImageSource : public gfx::CanvasImageSource {
+ public:
+  AudioIndicatorImageSource(bool muted, SkColor background, SkColor icon_color)
+      : gfx::CanvasImageSource(
+            gfx::Size(kAudioIndicatorSize, kAudioIndicatorSize)),
+        muted_(muted),
+        background_(background),
+        icon_color_(icon_color) {}
+
+  AudioIndicatorImageSource(const AudioIndicatorImageSource&) = delete;
+  AudioIndicatorImageSource& operator=(const AudioIndicatorImageSource&) =
+      delete;
+  ~AudioIndicatorImageSource() override = default;
+
+  void Draw(gfx::Canvas* canvas) override {
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(background_);
+    flags.setStyle(cc::PaintFlags::kFill_Style);
+    canvas->DrawCircle(
+        gfx::PointF(kAudioIndicatorSize / 2.f, kAudioIndicatorSize / 2.f),
+        kAudioIndicatorSize / 2.f, flags);
+
+    const gfx::ImageSkia icon =
+        gfx::CreateVectorIcon(muted_ ? kLeoVolumeOffIcon : kLeoVolumeOnIcon,
+                              kAudioIndicatorIconSize, icon_color_);
+    const int offset = (kAudioIndicatorSize - kAudioIndicatorIconSize) / 2;
+    canvas->DrawImageInt(icon, offset, offset);
+  }
+
+ private:
+  const bool muted_;
+  const SkColor background_;
+  const SkColor icon_color_;
+};
+
+}  // namespace
 
 SidebarItemView::SidebarItemView(const std::u16string& accessible_name)
-    : SidebarButtonView(accessible_name) {}
+    : SidebarButtonView(accessible_name) {
+  audio_indicator_view_ = AddChildView(std::make_unique<views::ImageView>());
+  audio_indicator_view_->SetCanProcessEventsWithinSubtree(false);
+  audio_indicator_view_->SetVisible(false);
+  // LabelButton lays out its own image and label. Keep the badge out of that
+  // pass so it can sit on top of the favicon instead of below it.
+  audio_indicator_view_->SetProperty(views::kViewIgnoredByLayoutKey, true);
+  // On Windows the favicon paints to a layer, so the badge needs its own layer
+  // to composite above that favicon.
+  audio_indicator_view_->SetPaintToLayer();
+  audio_indicator_view_->layer()->SetFillsBoundsOpaquely(false);
+}
 
 SidebarItemView::~SidebarItemView() = default;
 
@@ -35,6 +101,15 @@ void SidebarItemView::SetActiveState(bool active) {
   SetHighlighted(active_);
 }
 
+void SidebarItemView::SetAudioIndicator(AudioIndicator indicator) {
+  if (audio_indicator_ == indicator) {
+    return;
+  }
+
+  audio_indicator_ = indicator;
+  UpdateAudioIndicatorView();
+}
+
 void SidebarItemView::DrawHorizontalBorder(bool top) {
   DCHECK(!draw_horizontal_border_);
 
@@ -50,6 +125,14 @@ void SidebarItemView::ClearHorizontalBorder() {
 
   draw_horizontal_border_ = false;
   SchedulePaint();
+}
+
+bool SidebarItemView::IsShowingAudioIndicatorForTesting() const {
+  return audio_indicator_ != AudioIndicator::kNone;
+}
+
+bool SidebarItemView::IsAudioIndicatorMutedForTesting() const {
+  return audio_indicator_ == AudioIndicator::kMuted;
 }
 
 void SidebarItemView::OnPaintBorder(gfx::Canvas* canvas) {
@@ -93,6 +176,60 @@ void SidebarItemView::OnThemeChanged() {
   // gives hover color instead of activated color after
   // resetting ink drop config.
   SetHighlighted(active_);
+  UpdateAudioIndicatorView();
+}
+
+void SidebarItemView::Layout(PassKey) {
+  LayoutSuperclass<SidebarButtonView>(this);
+  LayoutAudioIndicator();
+}
+
+void SidebarItemView::UpdateAudioIndicatorView() {
+  if (!audio_indicator_view_) {
+    return;
+  }
+
+  if (audio_indicator_ == AudioIndicator::kNone) {
+    audio_indicator_view_->SetVisible(false);
+    return;
+  }
+
+  const ui::ColorProvider* color_provider = GetColorProvider();
+  if (!color_provider) {
+    audio_indicator_view_->SetVisible(false);
+    return;
+  }
+
+  audio_indicator_view_->SetImage(ui::ImageModel::FromImageSkia(
+      gfx::CanvasImageSource::MakeImageSkia<AudioIndicatorImageSource>(
+          audio_indicator_ == AudioIndicator::kMuted,
+          color_provider->GetColor(kColorToolbar),
+          color_provider->GetColor(kColorSidebarButtonBase))));
+  audio_indicator_view_->SetVisible(true);
+  LayoutAudioIndicator();
+}
+
+void SidebarItemView::LayoutAudioIndicator() {
+  if (!audio_indicator_view_ || !audio_indicator_view_->GetVisible()) {
+    return;
+  }
+
+  gfx::Rect icon_bounds = image_container_view()->bounds();
+  if (icon_bounds.IsEmpty()) {
+    icon_bounds =
+        gfx::Rect((width() - SidebarButtonView::kExternalIconSize) / 2,
+                  (height() - SidebarButtonView::kExternalIconSize) / 2,
+                  SidebarButtonView::kExternalIconSize,
+                  SidebarButtonView::kExternalIconSize);
+  }
+
+  const int x = std::clamp(
+      icon_bounds.right() - kAudioIndicatorSize + kAudioIndicatorOverlap, 0,
+      std::max(0, width() - kAudioIndicatorSize));
+  const int y = std::clamp(icon_bounds.y() - kAudioIndicatorOverlap, 0,
+                           std::max(0, height() - kAudioIndicatorSize));
+  audio_indicator_view_->SetBounds(x, y, kAudioIndicatorSize,
+                                   kAudioIndicatorSize);
 }
 
 BEGIN_METADATA(SidebarItemView)

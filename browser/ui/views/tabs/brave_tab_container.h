@@ -231,6 +231,16 @@ class BraveTabContainer : public TabContainer,
   // (x-coordinate). This represents where unpinned tabs begin.
   int GetPinnedTabsAreaBoundary() const;
 
+  // Collapses the hidden web-panel tab and slides later tabs into the gap.
+  void CollapseWebPanelTabBounds();
+
+  // True when `tab` is the sidebar web panel's hidden strip tab.
+  bool IsHiddenWebPanelTab(const Tab* tab) const;
+
+  // Pinned tabs the user can see. The web panel tab is pinned in the model
+  // but does not occupy strip space.
+  int GetVisiblePinnedTabCount() const;
+
   // Sets the scroll offset for unpinned tabs. If the offset changes, triggers
   // a layout.
   void SetScrollOffset(int offset);

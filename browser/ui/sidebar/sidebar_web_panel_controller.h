@@ -6,12 +6,14 @@
 #ifndef BRAVE_BROWSER_UI_SIDEBAR_SIDEBAR_WEB_PANEL_CONTROLLER_H_
 #define BRAVE_BROWSER_UI_SIDEBAR_SIDEBAR_WEB_PANEL_CONTROLLER_H_
 
+#include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "brave/components/sidebar/browser/sidebar_item.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "content/public/browser/web_contents_observer.h"
 
 class BrowserView;
 class BraveMultiContentsView;
@@ -22,7 +24,8 @@ class WebContents;
 
 namespace sidebar {
 
-class SidebarWebPanelController : public TabStripModelObserver {
+class SidebarWebPanelController : public TabStripModelObserver,
+                                  public content::WebContentsObserver {
  public:
   // |web_panel_state_changed| runs whenever the open panel changes.
   SidebarWebPanelController(BrowserView& browser,
@@ -49,6 +52,10 @@ class SidebarWebPanelController : public TabStripModelObserver {
 
   // True while the open panel's WebContents is muted.
   bool IsWebPanelMuted() const;
+
+  // True while the live panel page is playing audio, or was audible recently.
+  // Stays true while the panel UI is hidden, because the page is kept alive.
+  bool IsWebPanelRecentlyAudible() const;
 
   // True only while a panel is open and not animating closed. Callers asking
   // "is a panel on offer to the user" want this.
@@ -106,8 +113,17 @@ class SidebarWebPanelController : public TabStripModelObserver {
 
   void ClearPanelState();
 
+  void StartObservingPanelAudio();
+  void StopObservingPanelAudio();
+  void NotifyPanelAudioStateChanged();
+  void OnPanelRecentlyAudibleChanged(bool was_recently_audible);
+
   // TabStripModelObesrver:
   void OnTabWillBeRemoved(tabs::TabHandle tab) override;
+
+  // content::WebContentsObserver:
+  void OnAudioStateChanged(bool audible) override;
+  void DidUpdateAudioMutingState(bool muted) override;
 
   raw_ref<BrowserView> browser_view_;
   base::RepeatingClosure web_panel_state_changed_;
@@ -117,6 +133,7 @@ class SidebarWebPanelController : public TabStripModelObserver {
   // Held while the panel UI is hidden so the page stays visible to the
   // renderer: media keeps playing and timers are not background-throttled.
   base::ScopedClosureRunner keep_page_visible_;
+  base::CallbackListSubscription recently_audible_subscription_;
   base::WeakPtrFactory<SidebarWebPanelController> weak_factory_{this};
 };
 

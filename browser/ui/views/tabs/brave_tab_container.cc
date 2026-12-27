@@ -22,6 +22,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "brave/browser/resources/tab_strip/grit/tab_strip_resources.h"
 #include "brave/browser/ui/color/brave_color_id.h"
+#include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
 #include "brave/browser/ui/tabs/public/vertical_tab_controller.h"
 #include "brave/browser/ui/views/frame/brave_browser_view.h"
@@ -47,6 +48,7 @@
 #include "chrome/browser/ui/views/tabs/tab_strip_layout_helper.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/split_tab_data.h"
+#include "components/tabs/public/tab_interface.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/resource/resource_bundle.h"
@@ -306,6 +308,10 @@ void BraveTabContainer::EnterTabClosingMode(std::optional<int> override_width,
 }
 
 bool BraveTabContainer::ShouldTabBeVisible(const Tab* tab) const {
+  if (IsHiddenWebPanelTab(tab)) {
+    return false;
+  }
+
   auto scroll_direction = GetScrollDirection();
   if (scroll_direction == views::LayoutOrientation::kVertical) {
     // Dragging or detached tabs should always be visible regardless of pinned
@@ -394,6 +400,12 @@ void BraveTabContainer::StartInsertTabAnimation(int model_index) {
   // Note that we check this before checking currently we're in vertical tab
   // strip mode. We might be in the middle of changing orientation.
   if (layout_locked_) {
+    return;
+  }
+
+  // The web-panel tab is hidden and collapsed, so it must not push the
+  // user's tabs aside while it is inserted.
+  if (IsHiddenWebPanelTab(GetTabAtModelIndex(model_index))) {
     return;
   }
 
@@ -1088,6 +1100,7 @@ void BraveTabContainer::AnimateToIdealBounds() {
 
 void BraveTabContainer::UpdateIdealBounds() {
   TabContainer::UpdateIdealBounds();
+  CollapseWebPanelTabBounds();
 
   auto scroll_direction = GetScrollDirection();
   if (!scroll_direction) {
@@ -1498,7 +1511,7 @@ void BraveTabContainer::UpdateTabsBorderInSplitTab(
 
 int BraveTabContainer::GetPinnedTabsAreaBottom() const {
   const int pinned_tab_count = layout_helper_->GetPinnedTabCount();
-  if (pinned_tab_count == 0) {
+  if (pinned_tab_count == 0 || GetVisiblePinnedTabCount() == 0) {
     return 0;
   }
 
@@ -1530,7 +1543,7 @@ int BraveTabContainer::GetPinnedTabsAreaBoundary() const {
 
   // For horizontal tabs, calculate the right boundary
   const int pinned_tab_count = layout_helper_->GetPinnedTabCount();
-  if (pinned_tab_count == 0) {
+  if (pinned_tab_count == 0 || GetVisiblePinnedTabCount() == 0) {
     return 0;
   }
 
@@ -1924,7 +1937,7 @@ void BraveTabContainer::UpdatePinnedUnpinnedSeparator() {
     return;
   }
 
-  const int pinned_tab_count = layout_helper_->GetPinnedTabCount();
+  const int pinned_tab_count = GetVisiblePinnedTabCount();
   const int total_tab_count = GetTabCount();
 
   // Only show separator if we have both pinned and unpinned tabs
@@ -2040,6 +2053,69 @@ void BraveTabContainer::ScrollTabsBy(int offset) {
 int BraveTabContainer::GetHorizontalTabScrollStep() const {
   const int viewport = GetUnpinnedTabsViewportSize();
   return viewport / 4;
+}
+
+bool BraveTabContainer::IsHiddenWebPanelTab(const Tab* tab) const {
+  const tabs::TabInterface* tab_interface =
+      tab ? tab->tab_handle().Get() : nullptr;
+  return tab_interface &&
+         sidebar::HasWebPanelMarker(tab_interface->GetContents());
+}
+
+int BraveTabContainer::GetVisiblePinnedTabCount() const {
+  const int pinned_tab_count =
+      static_cast<int>(layout_helper_->GetPinnedTabCount());
+  int visible_pinned_tab_count = 0;
+  for (int i = 0; i < pinned_tab_count && i < GetTabCount(); ++i) {
+    if (!IsHiddenWebPanelTab(GetTabAtModelIndex(i))) {
+      ++visible_pinned_tab_count;
+    }
+  }
+  return visible_pinned_tab_count;
+}
+
+void BraveTabContainer::CollapseWebPanelTabBounds() {
+  const bool vertical =
+      GetScrollDirection() == views::LayoutOrientation::kVertical;
+  int shift = 0;
+  const int tab_count = GetTabCount();
+  for (int i = 0; i < tab_count; ++i) {
+    Tab* tab = GetTabAtModelIndex(i);
+    gfx::Rect bounds = tabs_view_model_.ideal_bounds(i);
+    if (!IsHiddenWebPanelTab(tab)) {
+      if (shift != 0) {
+        if (vertical) {
+          bounds.Offset(0, -shift);
+        } else {
+          bounds.Offset(-shift, 0);
+        }
+        tabs_view_model_.set_ideal_bounds(i, bounds);
+      }
+      continue;
+    }
+
+    int consumed = 0;
+    if (i + 1 < tab_count) {
+      const gfx::Rect next = tabs_view_model_.ideal_bounds(i + 1);
+      consumed = vertical ? next.y() - bounds.y() : next.x() - bounds.x();
+    } else {
+      consumed = vertical ? bounds.height() : bounds.width();
+    }
+    shift += std::max(consumed, 0);
+    tabs_view_model_.set_ideal_bounds(i, gfx::Rect());
+  }
+
+  if (shift == 0) {
+    return;
+  }
+
+  for (auto& entry : layout_helper_->group_header_ideal_bounds()) {
+    if (vertical) {
+      entry.second.Offset(0, -shift);
+    } else {
+      entry.second.Offset(-shift, 0);
+    }
+  }
 }
 
 int BraveTabContainer::GetScrollOffsetForTesting() const {

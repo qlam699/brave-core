@@ -81,9 +81,12 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/chrome_layout_provider.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
 #include "chrome/browser/ui/views/side_panel/side_panel.h"
+#include "chrome/browser/ui/views/tabs/tab.h"
+#include "chrome/browser/ui/views/tabs/tab_strip.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/test/base/in_process_browser_test.h"
@@ -884,11 +887,11 @@ IN_PROC_BROWSER_TEST_P(SidebarBrowserWithWebPanelTest, WebPanelTest) {
   EXPECT_GT(GetBraveMultiContentsView()->GetWebPanelWidth(), 0);
   GetBraveMultiContentsView()->InvalidateLayout();
   ASSERT_TRUE(base::test::RunUntil([&]() {
-    return contents_container_view_for_web_panel->contents_view()->width() ==
+    return contents_container_view_for_web_panel->width() ==
            GetBraveMultiContentsView()->web_panel_width_for_testing();
   }));
   // Overlay: contents keep the full host width, and the panel sits on top of
-  // the trailing edge with the resize area on its inner side.
+  // the trailing edge with the resize area overlaying its inner side.
   auto* resize_area =
       GetBraveMultiContentsView()->web_panel_resize_area_for_testing();
   const int resize_area_width = resize_area->width();
@@ -904,15 +907,15 @@ IN_PROC_BROWSER_TEST_P(SidebarBrowserWithWebPanelTest, WebPanelTest) {
                                        resize_area->GetLocalBounds())
           .x(),
       contents_container_view_for_web_panel->bounds().x());
-  EXPECT_EQ(
-      views::View::ConvertRectToTarget(resize_area, GetBraveMultiContentsView(),
-                                       resize_area->GetLocalBounds())
-          .right(),
+  EXPECT_GT(
       views::View::ConvertRectToTarget(
           contents_container_view_for_web_panel->contents_view(),
           GetBraveMultiContentsView(),
           contents_container_view_for_web_panel->contents_view()
               ->GetLocalBounds())
+          .right(),
+      views::View::ConvertRectToTarget(resize_area, GetBraveMultiContentsView(),
+                                       resize_area->GetLocalBounds())
           .x());
 
   GetBraveMultiContentsView()->SetWebPanelOnLeft(true);
@@ -922,12 +925,8 @@ IN_PROC_BROWSER_TEST_P(SidebarBrowserWithWebPanelTest, WebPanelTest) {
            contents_container_view_for_web_panel->bounds().x() == 0 &&
            views::View::ConvertRectToTarget(resize_area, host,
                                             resize_area->GetLocalBounds())
-                   .x() ==
-               views::View::ConvertRectToTarget(
-                   contents_container_view_for_web_panel->contents_view(), host,
-                   contents_container_view_for_web_panel->contents_view()
-                       ->GetLocalBounds())
-                   .right();
+                   .right() ==
+               contents_container_view_for_web_panel->bounds().right();
   }));
   EXPECT_EQ(resize_area_width, GetBraveMultiContentsView()
                                    ->web_panel_resize_area_for_testing()
@@ -973,13 +972,21 @@ IN_PROC_BROWSER_TEST_P(SidebarBrowserWithWebPanelTest, WebPanelTest) {
   EXPECT_TRUE(
       contents_container_view_for_web_panel->mini_toolbar()->GetVisible());
 
-  // Now we have another pinned tab for web panel at 0.
+  // The panel stays in the model as a pinned tab, but the strip hides it.
   EXPECT_EQ(2, tab_strip_model->count());
   auto* tab_for_web_panel = tab_strip_model->GetTabAtIndex(0);
   EXPECT_TRUE(tab_for_web_panel->IsPinned());
   EXPECT_FALSE(tab_for_web_panel->IsActivated());
   EXPECT_EQ(tab_for_web_panel->GetContents(),
             web_panel_controller()->panel_contents());
+  TabStrip* tab_strip = BrowserView::GetBrowserViewForBrowser(browser())
+                            ->horizontal_tab_strip_for_testing();
+  ASSERT_TRUE(tab_strip);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return !tab_strip->tab_at(0)->GetVisible() &&
+           tab_strip->tab_at(0)->width() == 0 &&
+           tab_strip->tab_at(1)->GetVisible();
+  }));
 
   // Toggle web panel item and check panel gets hidden without unloading.
   controller()->OnItemPressed(web_panel_item_index);

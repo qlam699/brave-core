@@ -115,6 +115,9 @@ class SidebarController : public SidebarService::Observer,
   SidebarModel* model() const { return sidebar_model_.get(); }
 
   SidebarWebPanelController* GetWebPanelController();
+  // Returns the controller only if it has already been created. Safe to call
+  // while the browser window is still being built.
+  SidebarWebPanelController* GetCreatedWebPanelController();
   SidebarService* GetSidebarService();
 
   // SidebarService::Observer overrides:

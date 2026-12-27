@@ -21,7 +21,7 @@ Source Control ignore config was added later the same day.
 | gclient | Chromium `src` + `src/brave`, `target_os = ["windows"]` |
 | Build dir | `src/out/Component` |
 | Build type | component, `is_debug=false`, `is_official_build=false`, `brave_channel="development"`, `target_cpu="x64"`, `target_os="win"` |
-| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-26 23:22 after the overlay-resize rebuild. |
+| Binary | `src/out/Component/brave.exe` exists (mtime 2026-12-26 17:54). `chrome.dll` mtime 2026-12-27 11:54 after the sidebar audio-badge overlay rebuild. |
 | Toolchain | `gn` / `ninja` / `autoninja` live in `src/third_party/depot_tools` |
 
 ## Git / dirty state
@@ -45,12 +45,11 @@ other Chromium nested repos, and to show `src/brave`.
 
 ### `src/brave/`
 
-On `master`, tracking `origin/master`. Local `HEAD` is `9a58a237017`.
-That commit is on `origin/master` (`qlam699/brave-core`).
-`ninjabrowser/master` is still `0343066c519`. Uncommitted ninjabrowser
-work as of 2026-12-26 covers the sidebar web-panel enablement, keep-alive,
-Shields fallback, overlay layout, overlay resize, and these notes.
-`repositories.ts` was not in the dirty list at this refresh.
+On `master`, tracking `origin/master` and ahead by 1 commit as of
+2026-12-27. Uncommitted work at this refresh is the flush web-panel edge,
+dark-blue resize border, hiding the web-panel tab from the main strip,
+matching browser-test layout checks, and these notes. `repositories.ts`
+was not in the dirty list at this refresh.
 
 `git push` from this branch goes to `origin` (`brave-core`), not
 `ninjabrowser`. To publish ninjabrowser work:

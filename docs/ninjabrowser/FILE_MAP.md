@@ -39,6 +39,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Built-in availability | `brave/browser/ui/sidebar/profile_built_in_item_provider.h` `.cc` |
 | Sidebar Views host | `brave/browser/ui/views/sidebar/sidebar_container_view.h` `.cc` |
 | Sidebar item list UI | `brave/browser/ui/views/sidebar/sidebar_items_contents_view.cc` |
+| Sidebar item audio badge | `brave/browser/ui/views/sidebar/sidebar_item_view.h` `.cc` |
 | Sidebar browser tests | `brave/browser/ui/sidebar/sidebar_browsertest.cc` |
 | Sidebar interactive tests | `brave/browser/ui/sidebar/sidebar_interactive_ui_tests.cc` |
 
@@ -48,6 +49,9 @@ Open these files first. Paths are under `src/` unless noted.
 | --- | --- |
 | Panel controller | `brave/browser/ui/sidebar/sidebar_web_panel_controller.h` `.cc` |
 | Hidden pinned-tab marker | `brave/browser/ui/tabs/public/web_panel_marker.h` |
+| Hide panel tab on the strip | `brave/browser/ui/views/tabs/brave_tab.cc`, `brave_tab_container.h` `.cc` |
+| Skip panel tab in switching | `brave/rewrite/chrome/browser/ui/tabs/tab_strip_model.cc.yaml`, `brave/rewrite/chrome/browser/ui/browser_commands.cc.yaml` |
+| Skip panel tab in tab search | `brave/rewrite/chrome/browser/ui/webui/tab_search/tab_search_page_handler.cc.yaml` |
 | Multi-contents host / resize | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.h` `.cc` |
 | Panel container / resize handle layout | `brave/browser/ui/views/frame/split_view/brave_contents_container_view.h` `.cc` |
 | Panel mini toolbar | `brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h` `.cc` |

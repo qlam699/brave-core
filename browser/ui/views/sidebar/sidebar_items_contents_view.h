@@ -104,6 +104,8 @@ class SidebarItemsContentsView : public views::View,
                                     ContextMenuIDs command_id);
 
  private:
+  void UpdateAudioIndicators();
+
   friend class sidebar::SidebarBrowserTest;
 
   // Builds the views for the items that exist before this view does. Only

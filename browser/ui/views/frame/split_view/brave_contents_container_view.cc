@@ -175,32 +175,11 @@ views::ProposedLayout BraveContentsContainerView::CalculateProposedLayout(
     const int height = size_bounds.height().value();
     const bool show_resize = web_panel_resize_area_->GetVisible();
     // Keep in sync with BraveMultiContentsView's overlay handle width.
+    // The handle overlays the page; it does not inset the contents.
     constexpr int kWebPanelResizeAreaWidth = 8;
     const int resize_width =
         show_resize ? std::min(kWebPanelResizeAreaWidth, width) : 0;
 
-    auto inset_contents_rect = [&](gfx::Rect bounds) {
-      if (resize_width <= 0) {
-        return bounds;
-      }
-      if (web_panel_leading_) {
-        bounds.set_width(std::max(0, bounds.width() - resize_width));
-      } else {
-        bounds.Inset(gfx::Insets::TLBR(0, resize_width, 0, 0));
-      }
-      return bounds;
-    };
-
-    if (auto* contents_layout = layouts.GetLayoutFor(contents_view_)) {
-      gfx::Rect stored = GetMirroredRect(contents_layout->bounds);
-      contents_layout->bounds = GetMirroredRect(inset_contents_rect(stored));
-    }
-    if (contents_scrim_view_) {
-      if (auto* scrim_layout = layouts.GetLayoutFor(contents_scrim_view_)) {
-        gfx::Rect stored = GetMirroredRect(scrim_layout->bounds);
-        scrim_layout->bounds = GetMirroredRect(inset_contents_rect(stored));
-      }
-    }
     if (mini_toolbar_) {
       if (auto* toolbar_layout = layouts.GetLayoutFor(mini_toolbar_)) {
         if (toolbar_layout->visible && web_panel_leading_ && resize_width > 0) {

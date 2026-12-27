@@ -154,6 +154,8 @@ Open path:
 3. A cold `OpenWebPanel()` creates a `WebContents` for the current profile.
 4. `WebPanelMarker` is attached **before** tab-strip insertion.
 5. The contents are inserted as a pinned background tab at index 0.
+   `BraveTab` / `BraveTabContainer` hide that tab and collapse its strip
+   bounds, so it does not appear as a pinned tab on the main strip.
 6. `BraveMultiContentsView::SetWebPanelContents()` shows them as an overlay
    on top of the main page. The main contents keep their full width.
 7. `PreparePanelContentsForDisplay()` calls `WasShown()`, turns off
@@ -177,7 +179,9 @@ Destroy path:
 - `DestroyWebPanel()` / `CloseWebPanelImmediately()` close the panel tab
   with `chrome::CloseWebContents`.
 - Switching a live panel item away from web-panel type also destroys it.
-- Closing the pinned panel tab from the strip clears panel state.
+- The pinned panel tab stays in the model, but the strip hides it, so the
+  user does not close the panel from a visible pinned tab. Destroying the
+  panel tab still clears panel state.
 - Shutdown uses `CloseWebPanelForShutdown()`, which detaches synchronously
   and skips unload handlers. A hidden panel is still removed there.
 - `HasOpenPanel()` is true only while the panel UI is open. `HasPanelTab()`
@@ -229,6 +233,15 @@ Important current facts:
   and skips unload handlers.
 - `WebPanelMarker` keeps the pinned panel tab out of shared pinned-tab
   tracking and pinned-tab reset.
+- The same marker hides the tab from the main strip, tab search, Ctrl+Tab,
+  and numbered-tab commands. Live check on 2026-12-27: opening
+  `https://example.com/` in the sidebar panel left one visible main tab.
+- While the live panel page is recently audible, its sidebar item shows a
+  small speaker badge overlaying the top-right of the favicon. The badge
+  remains after the panel UI is hidden, and uses the muted speaker while
+  the panel is muted. Live check on 2026-12-27 with `pnpm start`: a
+  YouTube panel video showed the speaker badge on top of the YouTube
+  sidebar icon.
 
 Mini toolbar: `BraveMultiContentsViewMiniToolbar` with `Style::kWebPanel`.
 It currently shows favicon, domain, and close. Close goes through
@@ -240,18 +253,18 @@ toolbar button.
 Resize: `WebPanelResizeArea` in
 `brave/browser/ui/views/frame/split_view/brave_multi_contents_view.cc`.
 The handle is a child of `BraveContentsContainerView` for the web panel, not
-a sibling of the main contents. It paints to a compositor layer, is 8px
-wide, and sits on the panel's inner edge. Width lives on
+a sibling of the main contents. It paints to a compositor layer, sits above
+the container outline, and keeps an 8px hit target on the panel's inner
+edge. The handle overlays the page instead of reserving a gap. The visible
+edge is a 2px dark-blue line (`#0B57D0`). Width lives on
 `BraveMultiContentsView::web_panel_width_`. Dragging the handle changes only
 the overlay width. The main contents stay full width.
 
-Live check on 2026-12-26: with the overlay open, the main tab stayed
-`innerWidth=1224`. The default panel was `innerWidth=396`. Dragging the
-inner edge left widened the panel to `innerWidth=467`; dragging it right
-narrowed the panel to `innerWidth=378`. The hover cursor on that edge was
-the horizontal resize cursor. Closing the panel left the main tab at
-`innerWidth=1230`. The orange full-width test bar on the main page remained
-visible beside the overlay.
+Live check on 2026-12-27: with the overlay open, the main tab stayed
+`innerWidth=1224`. The panel sat flush against the main page with a dark-blue
+inner border. Dragging that edge widened the panel to `innerWidth=476` and
+then narrowed it to `innerWidth=400`. The hover cursor on that edge was the
+horizontal resize cursor.
 
 Focus helpers: `IsWebPanelRelatedFocusChange()` in
 `brave/browser/ui/sidebar/sidebar_utils.cc`.
@@ -323,6 +336,6 @@ changes branding. Do not use it as the ninjabrowser feature switch.
 4. Optional Brave features are still compiled in.
 5. Phase 5.2 focus helpers are still the existing Brave implementation and
    have not had a dedicated ninjabrowser pass.
-6. Overlay resize used `pnpm run build` on 2026-12-26. `unit_tests.exe` and
-   `brave_browser_tests.exe` were still absent, so the updated browser tests
-   were not run.
+6. The hidden-panel-tab rebuild used `pnpm run build` on 2026-12-27.
+   `unit_tests.exe` and `brave_browser_tests.exe` were still absent, so the
+   updated browser tests were not run.

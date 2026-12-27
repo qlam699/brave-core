@@ -55,6 +55,12 @@ class BraveMultiContentsView : public MultiContentsView {
   // The panel's visual side, straight from the alignment pref. The layout needs
   // it to decide which of the panel's edges faces the contents.
   bool web_panel_on_left() const { return web_panel_on_left_; }
+  // True when the web panel occupies the leading (lowest-X) edge in stored
+  // coordinates. Views mirrors stored bounds on paint, so the leading edge
+  // renders on the visual right in RTL; flipping the pref here keeps the panel
+  // on the visual side the user chose. Matches
+  // BraveBrowserViewTabbedLayoutImpl::IsSidebarLeading().
+  bool IsWebPanelLeading() const;
   void OnWebPanelResize(int resize_amount, bool done_resizing);
 
   // Starts the close animation and runs |on_finished| when it ends. Returns
@@ -157,7 +163,6 @@ class BraveMultiContentsView : public MultiContentsView {
   void OnWebPanelVisibilityChanged();
 
   int GetWebPanelWidth() const;
-  int GetWebPanelResizeAreaWidth() const;
 
   BrowserAnimationController* GetAnimationController() const;
 
@@ -169,13 +174,6 @@ class BraveMultiContentsView : public MultiContentsView {
   void OnWebPanelAnimationProgressed(
       const BrowserAnimationController* controller,
       BrowserAnimationUpdate status);
-
-  // True when the web panel occupies the leading (lowest-X) edge in stored
-  // coordinates. Views mirrors stored bounds on paint, so the leading edge
-  // renders on the visual right in RTL; flipping the pref here keeps the panel
-  // on the visual side the user chose. Matches
-  // BraveBrowserViewTabbedLayoutImpl::IsSidebarLeading().
-  bool IsWebPanelLeading() const;
 
   int ClampWebPanelWidth(int requested_width, int host_width) const;
 

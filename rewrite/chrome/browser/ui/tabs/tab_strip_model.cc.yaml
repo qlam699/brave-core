@@ -4,6 +4,22 @@
 # You can obtain one at https://mozilla.org/MPL/2.0/.
 
 substitutions:
+  - description: Include the web-panel marker used by tab switching.
+    add_include:
+      header:
+        - brave/browser/ui/tabs/public/web_panel_marker.h
+
+  - description: |
+      Skip the hidden web-panel tab when Ctrl+Tab / Ctrl+Shift+Tab walks the
+      strip. The panel stays in the model, but it is not one of the user's
+      tabs.
+    add_before_line:
+      line: '    // Do not select the tab if it is in a collapsed group.'
+      code: |2-
+            if (WebPanelMarker::FromWebContents(GetWebContentsAt(i))) {
+              return true;
+            }
+
   - description: |
       Append Brave-specific entries to switch statements in TabStripModel::IsContextMenuCommandEnabled().
 

@@ -18,6 +18,7 @@
 #include "brave/browser/ui/sidebar/sidebar_model.h"
 #include "brave/browser/ui/sidebar/sidebar_service_factory.h"
 #include "brave/browser/ui/sidebar/sidebar_web_panel_controller.h"
+#include "brave/browser/ui/tabs/public/web_panel_marker.h"
 #include "brave/components/brave_origin/buildflags/buildflags.h"
 #include "brave/components/brave_talk/buildflags/buildflags.h"
 #include "brave/components/brave_wallet/common/buildflags/buildflags.h"
@@ -347,6 +348,10 @@ bool IsWebPanelTab(BrowserWindowInterface* browser,
     return sidebar_controller->IsWebPanelTab(contents);
   }
   return false;
+}
+
+bool HasWebPanelMarker(const content::WebContents* contents) {
+  return contents && WebPanelMarker::FromWebContents(contents);
 }
 
 bool IsWebPanelTab(tabs::TabInterface* tab) {

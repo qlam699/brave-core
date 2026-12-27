@@ -19,20 +19,24 @@
 #include "brave/browser/ui/views/brave_layout_provider.h"
 #include "brave/browser/ui/views/frame/brave_browser_view.h"
 #include "brave/browser/ui/views/frame/split_view/brave_contents_container_view.h"
-#include "chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.h"
 #include "chrome/browser/devtools/devtools_ui_controller.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/animation/browser_animation_controller.h"
 #include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/contents_capture_border_view.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view_delegate.h"
+#include "chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.h"
 #include "components/split_tabs/split_tab_visual_data.h"
 #include "components/tabs/public/tab_interface.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
 #include "ui/gfx/animation/animation.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/views/controls/resize_area.h"
 #include "ui/views/controls/resize_area_delegate.h"
 #include "ui/views/layout/layout_provider.h"
@@ -40,10 +44,14 @@
 
 namespace {
 
-// Overlay places this strip on top of the main WebContents. The split-view
-// divider can stay 2px because it sits in a gap; an overlay handle needs a
-// wider target the pointer can actually hit.
-constexpr int kWebPanelResizeAreaWidth = 8;
+// Overlay places this strip on top of the panel page. The visual edge is a
+// 2px focus-colored border; the 8px hit target lives in
+// BraveContentsContainerView.
+constexpr int kWebPanelResizeBorderThickness = 2;
+// Windows maps the Views focused-border color to native button text, which
+// reads as a light line here. Paint the same dark blue Chromium uses for a
+// focused text field.
+constexpr SkColor kWebPanelResizeBorderColor = SkColorSetRGB(0x0B, 0x57, 0xD0);
 
 // Self-delegating because BraveMultiContentsView already inherits
 // MultiContentsView's OnResize() for the split view divider.
@@ -60,6 +68,17 @@ class WebPanelResizeArea : public views::ResizeArea,
     layer()->SetFillsBoundsOpaquely(false);
   }
   ~WebPanelResizeArea() override = default;
+
+  // views::View:
+  void OnPaint(gfx::Canvas* canvas) override {
+    ResizeArea::OnPaint(canvas);
+    // Draw the border on the edge that faces the main contents. Stored
+    // coordinates are mirrored for RTL by GetMirroredRect().
+    const bool leading = multi_contents_view_->IsWebPanelLeading();
+    gfx::Rect border(leading ? width() - kWebPanelResizeBorderThickness : 0, 0,
+                     kWebPanelResizeBorderThickness, height());
+    canvas->FillRect(GetMirroredRect(border), kWebPanelResizeBorderColor);
+  }
 
  private:
   // views::ResizeAreaDelegate:
@@ -151,13 +170,16 @@ void BraveMultiContentsView::UseContentsContainerViewForWebPanel() {
 
     // Host the handle inside the panel container. A sibling of the main
     // contents sits under that WebContents HWND and never receives the drag.
-    const auto mini_toolbar_index =
+    // Insert above the outline so the 2px border paints on top of that ring.
+    // The capture border must stay the highest child.
+    const auto capture_border_index =
         contents_container_view_for_web_panel_->GetIndexOf(
-            contents_container_view_for_web_panel_->mini_toolbar());
-    CHECK(mini_toolbar_index);
+            contents_container_view_for_web_panel_
+                ->capture_contents_border_view());
+    CHECK(capture_border_index);
     web_panel_resize_area_ =
         contents_container_view_for_web_panel_->AddChildViewAt(
-            std::make_unique<WebPanelResizeArea>(*this), *mini_toolbar_index);
+            std::make_unique<WebPanelResizeArea>(*this), *capture_border_index);
     web_panel_resize_area_->SetVisible(false);
     contents_container_view_for_web_panel_->SetWebPanelResizeArea(
         web_panel_resize_area_);
@@ -401,17 +423,17 @@ views::ProposedLayout BraveMultiContentsView::CalculateProposedLayout(
   // kMinWebContentsSize, so handing it an animating width would snap the panel
   // to that floor for most of the motion.
   const int target_overlay_width =
-      ClampWebPanelWidth(GetWebPanelWidth(), host_width) +
-      GetWebPanelResizeAreaWidth();
+      ClampWebPanelWidth(GetWebPanelWidth(), host_width);
 
-  // Scale the panel and its resize area as one strip. Contents stay full
-  // width on every animation frame.
+  // Scale the panel strip. Contents stay full width on every animation frame.
+  // The resize handle overlays the panel's inner edge instead of reserving a
+  // gap beside the page.
   const int overlay_width =
       base::ClampRound(target_overlay_width * GetWebPanelAnimationValue());
 
   const bool leading = IsWebPanelLeading();
-  // The container covers the page plus the inner resize strip, so the handle
-  // stays inside the overlay's stacking context.
+  // The container covers the panel page. The handle stays inside the
+  // overlay's stacking context so it can receive pointer events.
   const int overlay_x = leading ? 0 : host_width - overlay_width;
   gfx::Rect overlay_rect(overlay_x, 0, overlay_width, host_height);
   layouts.child_layouts.emplace_back(
@@ -515,10 +537,6 @@ int BraveMultiContentsView::GetWebPanelWidth() const {
   return web_panel_width_;
 }
 
-int BraveMultiContentsView::GetWebPanelResizeAreaWidth() const {
-  return IsWebPanelVisible() ? kWebPanelResizeAreaWidth : 0;
-}
-
 bool BraveMultiContentsView::IsWebPanelLeading() const {
   return web_panel_on_left_ != base::i18n::IsRTL();
 }
@@ -532,8 +550,7 @@ int BraveMultiContentsView::ClampWebPanelWidth(int requested_width,
   // Layout clamps too, not just dragging: the window can shrink after a drag
   // settled on a width that no longer fits.
   const int max_width =
-      std::max(kMinWebContentsSize,
-               host_width - GetWebPanelResizeAreaWidth() - kMinWebContentsSize);
+      std::max(kMinWebContentsSize, host_width - kMinWebContentsSize);
   return std::clamp(requested_width, kMinWebContentsSize, max_width);
 }
 

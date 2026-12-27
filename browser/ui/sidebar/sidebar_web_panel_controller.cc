@@ -21,6 +21,7 @@
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/recently_audible_helper.h"
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -168,6 +169,7 @@ void SidebarWebPanelController::OpenWebPanel(const SidebarItem& item,
   panel_contents_ = nav_params.navigated_or_inserted_contents.get();
   panel_item_ = item;
   state_ = State::kOpen;
+  StartObservingPanelAudio();
   GetMultiContentsView()->SetWebPanelContents(panel_contents_, animate);
   PreparePanelContentsForDisplay();
 
@@ -264,6 +266,60 @@ bool SidebarWebPanelController::IsWebPanelMuted() const {
   return panel_contents_ && panel_contents_->IsAudioMuted();
 }
 
+bool SidebarWebPanelController::IsWebPanelRecentlyAudible() const {
+  if (!panel_contents_) {
+    return false;
+  }
+
+  if (auto* helper = RecentlyAudibleHelper::FromWebContents(panel_contents_)) {
+    return helper->WasRecentlyAudible();
+  }
+
+  return panel_contents_->IsCurrentlyAudible();
+}
+
+void SidebarWebPanelController::StartObservingPanelAudio() {
+  if (!panel_contents_) {
+    return;
+  }
+
+  Observe(panel_contents_);
+  recently_audible_subscription_ = {};
+  if (auto* helper = RecentlyAudibleHelper::FromWebContents(panel_contents_)) {
+    recently_audible_subscription_ =
+        helper->RegisterRecentlyAudibleChangedCallback(base::BindRepeating(
+            &SidebarWebPanelController::OnPanelRecentlyAudibleChanged,
+            base::Unretained(this)));
+  }
+}
+
+void SidebarWebPanelController::StopObservingPanelAudio() {
+  recently_audible_subscription_ = {};
+  Observe(nullptr);
+}
+
+void SidebarWebPanelController::NotifyPanelAudioStateChanged() {
+  web_panel_state_changed_.Run();
+}
+
+void SidebarWebPanelController::OnPanelRecentlyAudibleChanged(
+    bool was_recently_audible) {
+  NotifyPanelAudioStateChanged();
+}
+
+void SidebarWebPanelController::OnAudioStateChanged(bool audible) {
+  // RecentlyAudibleHelper already notifies through
+  // OnPanelRecentlyAudibleChanged() when it is attached to the panel tab.
+  if (RecentlyAudibleHelper::FromWebContents(panel_contents_)) {
+    return;
+  }
+  NotifyPanelAudioStateChanged();
+}
+
+void SidebarWebPanelController::DidUpdateAudioMutingState(bool muted) {
+  NotifyPanelAudioStateChanged();
+}
+
 void SidebarWebPanelController::CloseWebPanel(bool suppress_animations) {
   if (suppress_animations) {
     if (!HasOpenPanel() && state_ != State::kClosing) {
@@ -358,6 +414,7 @@ void SidebarWebPanelController::CloseWebPanelForShutdown() {
 void SidebarWebPanelController::ClearPanelState() {
   state_ = State::kClosed;
   ReleaseHiddenPanelKeepAlive();
+  StopObservingPanelAudio();
   GetMultiContentsView()->SetWebPanelContents(nullptr);
   panel_contents_ = nullptr;
   panel_item_ = sidebar::SidebarItem();
