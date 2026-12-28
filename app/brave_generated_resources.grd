@@ -1146,6 +1146,14 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
         You can read <ph name="BEGIN_LINK_BUILD_INSTRUCTIONS">&lt;a target="_blank" href="$3"&gt;</ph>instructions on how to download and build for yourself<ph name="END_LINK_BUILD_INSTRUCTIONS">&lt;/a&gt;</ph> the specific <ph name="BEGIN_LINK_SOURCE_CODE">&lt;a target="_blank" href="$4"&gt;</ph>source code used to create this copy<ph name="END_LINK_SOURCE_CODE">&lt;/a&gt;</ph>.
       </message>
 
+      <!-- Brave's tab group editor bubble -->
+      <message name="IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_ON" desc="The label of the tab group menu item that toggles automatically grouping tabs from the same site, while it is on. Clicking it turns it off.">
+        Auto-group tabs by site: On
+      </message>
+      <message name="IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_OFF" desc="The label of the tab group menu item that toggles automatically grouping tabs from the same site, while it is off. Clicking it turns it on.">
+        Auto-group tabs by site: Off
+      </message>
+
       <!-- Brave's tab context menu -->
       <if expr="not use_titlecase">
         <message name="IDS_TAB_CXMENU_BOOKMARK_ALL_TABS" desc="The label of the tab context menu item for creating a bookmark folder containing an entry for each open tab.">

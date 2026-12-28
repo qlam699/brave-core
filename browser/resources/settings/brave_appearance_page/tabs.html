@@ -125,6 +125,14 @@
   label="$i18n{SETTINGS_APPEARANCE_SETTINGS_TABS_MIDDLE_CLICK_CLOSE_TAB}">
 </settings-toggle-button>
 
+<!-- Auto-group tabs by domain -->
+<settings-toggle-button
+  pref-key="brave.tabs.auto_group_by_domain"
+  class="cr-row"
+  label="$i18n{SETTINGS_APPEARANCE_SETTINGS_TABS_AUTO_GROUP_BY_DOMAIN}"
+  sub-label="$i18n{SETTINGS_APPEARANCE_SETTINGS_TABS_AUTO_GROUP_BY_DOMAIN_DESC}">
+</settings-toggle-button>
+
 <template is="dom-if" if="[[isScrollableHorizontalTabStripFlagEnabled()]]">
   <settings-toggle-button
     pref-key="brave.tabs.scrollable_horizontal_tab_strip"

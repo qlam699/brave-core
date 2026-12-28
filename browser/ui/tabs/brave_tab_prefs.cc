@@ -53,6 +53,7 @@ void RegisterBraveProfilePrefs(PrefRegistrySimple* registry) {
 
   registry->RegisterBooleanPref(kAlwaysHideTabCloseButton, false);
   registry->RegisterBooleanPref(kMiddleClickCloseTabEnabled, true);
+  registry->RegisterBooleanPref(kAutoGroupTabsByDomain, true);
   registry->RegisterIntegerPref(kTabMinWidthMode,
                                 static_cast<int>(TabMinWidthMode::kMinimum));
   registry->RegisterBooleanPref(kScrollableHorizontalTabStrip, false);

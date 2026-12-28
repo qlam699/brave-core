@@ -1,8 +1,17 @@
 diff --git a/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc b/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc
-index 587b4c1de0475c2ddceb2d0e5a56d58598026e5e..9afbe8d50bafe07ccb38e32d0e08e281a01a3765 100644
+index 587b4c1de0475c2ddceb2d0e5a56d58598026e5e..158a95378a4068ddc1df190d3e8bc68c30182abd 100644
 --- a/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc
 +++ b/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc
-@@ -132,7 +132,7 @@ constexpr int kSeparatorPadding = 8;
+@@ -21,6 +21,8 @@
+ #include "base/metrics/user_metrics_action.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/strings/string_util.h"
++#include "brave/browser/ui/tabs/brave_tab_prefs.h"
++#include "brave/grit/brave_generated_resources.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/collaboration/collaboration_service_factory.h"
+@@ -132,7 +134,7 @@ constexpr int kSeparatorPadding = 8;
  constexpr int kDialogWidth = 240;
  // The maximum number of times we will show the footer section with the learn
  // more link.
@@ -11,3 +20,32 @@ index 587b4c1de0475c2ddceb2d0e5a56d58598026e5e..9afbe8d50bafe07ccb38e32d0e08e281
  
  int GetHorizontalSpacing() {
    return ChromeLayoutProvider::Get()->GetDistanceMetric(
+@@ -647,6 +649,28 @@ void TabGroupEditorBubbleView::RebuildMenuContents() {
+     }
+   }
+ 
++  AddChildView(BuildSeparator());
++  simple_menu_items_.push_back(AddChildView(CreateMenuItem(
++      /*button_id=*/0,
++      l10n_util::GetStringUTF16(
++          browser_->GetProfile()->GetPrefs()->GetBoolean(
++              brave_tabs::kAutoGroupTabsByDomain)
++              ? IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_ON
++              : IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_OFF),
++      base::BindRepeating(
++          [](TabGroupEditorBubbleView* view) {
++            PrefService* prefs = view->browser_->GetProfile()->GetPrefs();
++            prefs->SetBoolean(
++                brave_tabs::kAutoGroupTabsByDomain,
++                !prefs->GetBoolean(brave_tabs::kAutoGroupTabsByDomain));
++            view->GetWidget()->Close();
++          },
++          base::Unretained(this)),
++      ui::ImageModel::FromVectorIcon(features::IsRoundedIconsEnabled()
++                                         ? kAutorenewIcon
++                                         : kAutorenewOldIcon,
++                                     ui::kColorMenuIcon,
++                                     kDefaultIconSize))));
+   UpdateMenuContentsVisibility();
+ }
+ 

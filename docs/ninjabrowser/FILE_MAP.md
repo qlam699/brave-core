@@ -78,6 +78,10 @@ Open these files first. Paths are under `src/` unless noted.
 | Region view | `brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h` `.cc` |
 | Browser tests | `brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_browsertest.cc` |
 | Tab strip model | `brave/browser/ui/tabs/brave_tab_strip_model.h` |
+| Auto-group tabs by site (D17) | `brave/browser/ui/tabs/public/domain_tab_group_controller.h`, `brave/browser/ui/tabs/domain_tab_group_controller.cc`, created in `brave/browser/ui/browser_window/internal/brave_browser_window_features.cc` |
+| Auto-group pref / setting | `brave/browser/ui/tabs/brave_tab_prefs.h` `.cc` (`kAutoGroupTabsByDomain`), `brave/browser/resources/settings/brave_appearance_page/tabs.html`, `brave/app/brave_settings_strings.grdp`, `brave/browser/extensions/api/settings_private/brave_prefs_util.cc`, `brave/browser/prefs/brave_pref_service_incognito_allowlist.cc` |
+| Auto-group toggle in group right-click menu | `brave/rewrite/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc.yaml`, `brave/rewrite/chrome/browser/ui/views/tabs/groups/BUILD.gn.yaml`, strings in `brave/app/brave_generated_resources.grd` (`IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_ON/OFF`) |
+| Auto-group browser test | `brave/browser/ui/tabs/test/domain_tab_group_controller_browsertest.cc` |
 
 ## Containers
 

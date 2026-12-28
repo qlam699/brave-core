@@ -381,6 +381,35 @@ stores `container_id` on `SidebarItem`. Do not invent a second isolation
 mechanism. Items with an empty `container_id` open in default profile
 storage.
 
+### Automatic tab groups by site
+
+`DomainTabGroupController` is a per-window `TabStripModelObserver`
+created in `BraveBrowserWindowFeatures::Init()` for normal windows. It
+uses the regular `TabStripModel` tab-group API; there is no second tab
+model. Tabs are keyed by the registrable domain (eTLD+1, private
+registries included) of the last committed URL, or the host for IP
+addresses and localhost. Only http(s) tabs count, and the container is
+ignored, so one site gets one group across all containers.
+
+A grouping pass runs 300 ms after a tab is inserted, replaced, removed,
+or commits a URL on a different site, and again when the
+`brave.tabs.auto_group_by_domain` pref is turned on. It is skipped while
+a tab drag is active (retried later), while a group is in focus mode, or
+while the strip is closing. Each site with two or more eligible tabs gets
+one group titled with the domain; a site down to one tab is ungrouped.
+
+The controller only moves tabs that are ungrouped or in its own groups.
+It never touches pinned tabs, split tabs, the web panel tab, or groups
+the user created. A group change it did not make (drag into or out of a
+group, "Remove from group", "Add to new group") opts that tab out until
+it navigates to another site. Its own groups are tracked in memory; after
+a restart it adopts a group whose title equals the domain and whose tabs
+are all on that domain.
+
+The pref can also be flipped from the last item of the tab group
+right-click bubble (`TabGroupEditorBubbleView`, patched through
+`rewrite/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc.yaml`).
+
 ## Toolbar
 
 `BraveToolbarView` subclasses Chromium `ToolbarView`. It already has the

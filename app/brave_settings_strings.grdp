@@ -230,6 +230,12 @@
   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_MIDDLE_CLICK_CLOSE_TAB" desc="The label for allowing middle button click to close tabs" formatter_data="webui=BraveSettings">
     Allow middle button click to close tabs
   </message>
+  <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_AUTO_GROUP_BY_DOMAIN" desc="The label for the setting that automatically puts tabs from the same site into one tab group" formatter_data="webui=BraveSettings">
+    Automatically group tabs from the same site
+  </message>
+  <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_AUTO_GROUP_BY_DOMAIN_DESC" desc="The description for the setting that automatically puts tabs from the same site into one tab group" formatter_data="webui=BraveSettings">
+    When two or more tabs are open on the same site, they are grouped together, across all containers. Groups you create yourself are left alone.
+  </message>
   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_USE_FLOATING_VERTICAL_TABS" desc="The label for enabling floating mode for vertical tab strip">
     Auto expand on hover when minimized
   </message>

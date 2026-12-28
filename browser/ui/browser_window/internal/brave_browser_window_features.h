@@ -24,6 +24,7 @@ class BraveShieldsUIContentsCache;
 class BraveVPNController;
 class BrowserWindowInterface;
 class ClosingLastTabController;
+class DomainTabGroupController;
 class PeekController;
 class PinnedTabResetController;
 class PlaylistSidePanelCoordinator;
@@ -122,6 +123,8 @@ class BraveBrowserWindowFeatures {
   std::unique_ptr<ClosingLastTabController> closing_last_tab_controller_;
 
   std::unique_ptr<PinnedTabResetController> pinned_tab_reset_controller_;
+
+  std::unique_ptr<DomainTabGroupController> domain_tab_group_controller_;
 
   std::unique_ptr<BeforeUnloadIgnoreController>
       before_unload_ignore_controller_;

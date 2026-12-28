@@ -43,6 +43,12 @@ inline constexpr char kAlwaysHideTabCloseButton[] =
 inline constexpr char kMiddleClickCloseTabEnabled[] =
     "brave.tabs.middle_click_close_tab_enabled";
 
+// When true, web tabs that share a registrable domain (eTLD+1) are grouped
+// automatically, regardless of their container. Groups the user created are
+// left alone.
+inline constexpr char kAutoGroupTabsByDomain[] =
+    "brave.tabs.auto_group_by_domain";
+
 // When false, closing the last tab of a normal window opens a new tab instead
 // of closing the window.
 inline constexpr char kEnableClosingLastTab[] = "brave.enable_closing_last_tab";

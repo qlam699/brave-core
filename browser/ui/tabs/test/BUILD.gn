@@ -35,6 +35,7 @@ source_set("browser_tests") {
     sources += [
       "brave_tab_features_discard_browsertest.cc",
       "brave_tab_features_discard_browsertest.h",
+      "domain_tab_group_controller_browsertest.cc",
       "pinned_tab_reset_browsertest.cc",
       "pinned_tab_reset_browsertest.h",
       "shared_pinned_tab_service_browsertest.cc",
@@ -67,6 +68,7 @@ source_set("browser_tests") {
       "//chrome/browser/ui/startup",
       "//chrome/browser/ui/tabs",
       "//chrome/browser/ui/tabs:tab_enums",
+      "//chrome/browser/ui/tabs:tab_group",
       "//chrome/browser/ui/tabs:utils",
       "//chrome/browser/ui/toasts",
       "//chrome/browser/ui/views/frame:browser_view_header",

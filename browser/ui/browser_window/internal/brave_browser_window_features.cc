@@ -19,6 +19,7 @@
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/public/before_unload_ignore_controller.h"
 #include "brave/browser/ui/tabs/public/closing_last_tab_controller.h"
+#include "brave/browser/ui/tabs/public/domain_tab_group_controller.h"
 #include "brave/browser/ui/tabs/public/pinned_tab_reset_controller.h"
 #include "brave/browser/ui/tabs/public/tab_cycling_controller.h"
 #include "brave/browser/ui/tabs/public/vertical_tab_controller.h"
@@ -124,6 +125,9 @@ void BraveBrowserWindowFeatures::Init() {
   if (browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
     pinned_tab_reset_controller_ =
         GetUserDataFactory().CreateInstance<PinnedTabResetController>(
+            *browser_, *browser_);
+    domain_tab_group_controller_ =
+        GetUserDataFactory().CreateInstance<DomainTabGroupController>(
             *browser_, *browser_);
   }
 
@@ -268,6 +272,7 @@ void BraveBrowserWindowFeatures::InitPostWindowConstruction() {
 void BraveBrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
   shields_help_bubble_controller_.reset();
   tab_cycling_controller_.reset();
+  domain_tab_group_controller_.reset();
 #if BUILDFLAG(ENABLE_PEEK)
   peek_controller_.reset();
 #endif

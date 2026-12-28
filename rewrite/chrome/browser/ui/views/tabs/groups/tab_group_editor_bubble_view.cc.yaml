@@ -15,3 +15,39 @@ substitutions:
     regex:
       pattern: 'constexpr int kFooterDisplayLimit = 5;'
       replace: 'constexpr int kFooterDisplayLimit = 0;'
+
+  - description: Include the pref and strings of the auto-group toggle.
+    add_include:
+      header:
+        - brave/browser/ui/tabs/brave_tab_prefs.h
+        - brave/grit/brave_generated_resources.h
+
+  - description: |
+      End the group menu with an on/off item for
+      brave_tabs::kAutoGroupTabsByDomain, so grouping tabs by site can be
+      toggled without opening Settings.
+    add_before_line:
+      line: 'UpdateMenuContentsVisibility();'
+      code: |2-
+          AddChildView(BuildSeparator());
+          simple_menu_items_.push_back(AddChildView(CreateMenuItem(
+              /*button_id=*/0,
+              l10n_util::GetStringUTF16(
+                  browser_->GetProfile()->GetPrefs()->GetBoolean(
+                      brave_tabs::kAutoGroupTabsByDomain)
+                      ? IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_ON
+                      : IDS_TAB_GROUP_HEADER_CXMENU_AUTO_GROUP_BY_SITE_OFF),
+              base::BindRepeating(
+                  [](TabGroupEditorBubbleView* view) {
+                    PrefService* prefs = view->browser_->GetProfile()->GetPrefs();
+                    prefs->SetBoolean(
+                        brave_tabs::kAutoGroupTabsByDomain,
+                        !prefs->GetBoolean(brave_tabs::kAutoGroupTabsByDomain));
+                    view->GetWidget()->Close();
+                  },
+                  base::Unretained(this)),
+              ui::ImageModel::FromVectorIcon(features::IsRoundedIconsEnabled()
+                                                 ? kAutorenewIcon
+                                                 : kAutorenewOldIcon,
+                                             ui::kColorMenuIcon,
+                                             kDefaultIconSize))));

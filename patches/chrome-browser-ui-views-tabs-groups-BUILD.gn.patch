@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/views/tabs/groups/BUILD.gn b/chrome/browser/ui/views/tabs/groups/BUILD.gn
+index 84246339f5ba7e4e5c8aa21a9fa468e64bdfd0c6..bb4121f823632ddf3eebf62596e5807678cf49e0 100644
+--- a/chrome/browser/ui/views/tabs/groups/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/groups/BUILD.gn
+@@ -58,6 +58,8 @@ source_set("impl") {
+     ":groups",
+     "//base",
+     "//base:i18n",
++    "//brave/app:brave_generated_resources_grit",
++    "//brave/browser/ui:brave_tab_prefs",
+     "//chrome/app/vector_icons",
+     "//chrome/browser/collaboration",
+     "//chrome/browser/collaboration/messaging",

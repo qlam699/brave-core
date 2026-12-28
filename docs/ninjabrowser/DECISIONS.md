@@ -41,6 +41,7 @@ already in force for agents.
 | D14 | Disable unused Brave features via `args.gn` (without deleting directories): Wallet, Rewards, VPN (`v1`/`v2`), News, Talk, Tor, Stats updater. Keep AI Chat (Leo) and Sync compiled in. Do not set `is_brave_origin_branded=true`. | User request (mục 7), 2026-12-27 |
 | D15 | Show frozen visual state on sidebar web-panel icons (dimmed `0.55f` favicon opacity + muted slate-gray trailing pill) and provide right-click `Freeze panel now` / `Freeze all inactive panels` quick actions. | User request (mục 8), 2026-12-27 |
 | D16 | Clicking the browser's main content area outside an open sidebar web panel automatically closes (hides) the web panel while keeping its `WebContents` alive. Clicking the desktop, another app window, the browser toolbar/omnibox, inside the panel, or its resize border keeps the panel open. | User request, 2026-12-27 |
+| D17 | Automatically group tabs of the same site: one group per registrable domain (eTLD+1, e.g. `mail.google.com` and `docs.google.com` → `google.com`), across all containers, for every web tab (container or not). Group only when at least 2 tabs share the domain. On by default, with a Settings → Appearance → Tabs toggle (`brave.tabs.auto_group_by_domain`). Never move tabs in groups the user made, and leave a tab alone after the user moves it in or out of a group until it navigates to another site. | User request + AskQuestion answers, 2026-12-28 |
 
 D1 is implemented: `kSidebarWebPanel` is enabled by default.
 

@@ -62,6 +62,7 @@ source_set("tabs_public") {
     sources += [
       "public/before_unload_ignore_controller.h",
       "public/closing_last_tab_controller.h",
+      "public/domain_tab_group_controller.h",
       "public/pinned_tab_reset_controller.h",
       "public/pinned_tab_reset_utils.h",
       "public/tab_cycling_controller.h",
@@ -69,6 +70,8 @@ source_set("tabs_public") {
     ]
     public_deps += [
       "//chrome/browser/ui/tabs:tab_strip_model_observer",
+      "//components/prefs",
+      "//components/tab_groups",
       "//components/tabs:public",
       "//content/public/browser",
       "//ui/events",
@@ -86,6 +89,7 @@ if (!is_android) {
       "before_unload_ignore_controller.cc",
       "brave_tab_features.cc",
       "closing_last_tab_controller.cc",
+      "domain_tab_group_controller.cc",
       "pinned_tab_reset_controller.cc",
       "pinned_tab_reset_utils.cc",
       "shared_pinned_tab_utils.cc",
@@ -138,14 +142,20 @@ if (!is_android) {
       "//chrome/browser/ui/tabs",
       "//chrome/browser/ui/tabs:features",
       "//chrome/browser/ui/tabs:impl",
+      "//chrome/browser/ui/tabs:tab_group",
       "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/thumbnails",
+      "//chrome/browser/ui/views/tabs/dragging",
       "//components/prefs",
       "//components/sessions",
+      "//components/tab_groups",
       "//components/tabs:public",
       "//content/public/browser",
+      "//net",
       "//third_party/widevine/cdm:buildflags",
       "//ui/base",
+      "//ui/gfx/range",
+      "//url",
     ]
 
     if (enable_ai_chat) {

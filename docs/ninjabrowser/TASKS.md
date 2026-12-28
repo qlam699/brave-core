@@ -1,6 +1,12 @@
 # Tasks
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28.
+
+Tabs of the same site (eTLD+1) are now grouped automatically across all
+containers once two or more are open (D17, task 6.4). The toggle is
+Settings → Appearance → Tabs → "Automatically group tabs from the same
+site", on by default. The same toggle is the last item of the tab group
+right-click menu ("Auto-group tabs by site: On/Off").
 
 Sidebar website items now keep the container captured when they were
 added. Live check on 2026-12-27 with `pnpm start` and
@@ -111,6 +117,9 @@ Depends on D2.
 | 6.1 | Store the container when a site is added; later opens ignore the active main tab | done — user correction 2026-12-27. `AddItemWithCurrentTab()` writes `container_id` from the active tab. There is no extra container picker on the sidebar item. Switching the main tab does not change the open panel. |
 | 6.2 | Create panel `WebContents` with the item's stored storage partition | done — `CreatePanelWebContents()` builds a `SiteInstance` for the stored container. Opening a different item, or reopening an item whose live page is in another partition, recreates the panel `WebContents`. Live check on 2026-12-27 with `pnpm start`: Personal panel stayed `account=A` after the main tab moved to Social; opening the Social item showed `account=B`; switching the main tab back to Personal left the panel at `account=B`. |
 | 6.3 | Reuse container storage APIs; same URL may exist in more than one container | done — panel creation uses `GetStoragePartitionConfigForContainerSpecifier()`, `tab_util::GetSiteInstanceForNewTab()`, and `GetContainerIdForWebContents()`. Item identity is URL plus `container_id`. `WebPanelKeepsItemContainerIndependentOfMainTab` was added, but `brave_browser_tests.exe` was still absent after `pnpm run build`, so that test was not run. |
+
+| 6.4 | Auto-group tabs of the same site across containers (D17) | done — `DomainTabGroupController` (per normal window, `TabStripModelObserver`) groups http(s) tabs by eTLD+1 once 2+ share it, titles the group with the domain, ungroups a site down to 1 tab, skips pinned/split/web-panel tabs and user-made groups, opts out tabs the user moves in/out of a group until they change site, and waits while a tab drag is active. Pref `brave.tabs.auto_group_by_domain` (default on) with a toggle in Settings → Appearance → Tabs. `autoninja ... brave` succeeded on 2026-12-28. Added `domain_tab_group_controller_browsertest.cc` (`brave_browser_tests.exe` absent, not run). Live check on 2026-12-28 with `pnpm start` was done by the user, who reported it working; the agent did not drive the UI. |
+| 6.5 | Toggle auto-grouping from the tab group right-click menu | done — `rewrite/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc.yaml` adds a last item to `TabGroupEditorBubbleView::RebuildMenuContents()` that shows "Auto-group tabs by site: On/Off", flips `brave.tabs.auto_group_by_domain` and closes the bubble; `rewrite/.../groups/BUILD.gn.yaml` adds the `brave_tab_prefs` and `brave_generated_resources_grit` deps. Applied with `plaster.py apply`; `autoninja ... brave` succeeded on 2026-12-28. Not yet checked live by the agent. |
 
 ## Phase 7 — optional Brave features
 
