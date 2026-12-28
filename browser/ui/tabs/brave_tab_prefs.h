@@ -46,6 +46,10 @@ inline constexpr char kMiddleClickCloseTabEnabled[] =
 // When true, web tabs that share a registrable domain (eTLD+1) are grouped
 // automatically, regardless of their container. Groups the user created are
 // left alone.
+// Favicon size in DIP of tabs while the vertical tab strip is collapsed.
+inline constexpr char kVerticalTabsCollapsedIconSize[] =
+    "brave.tabs.vertical_tabs_collapsed_icon_size";
+
 inline constexpr char kAutoGroupTabsByDomain[] =
     "brave.tabs.auto_group_by_domain";
 

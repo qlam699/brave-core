@@ -14,3 +14,23 @@ substitutions:
       pattern: GetCascadingAccentColor
       replace: GetTabSpinningColor
     count: 2
+
+  - description: |-
+      Scale the painted icon up to fill bounds larger than the favicon.
+
+      Brave enlarges this view for collapsed vertical tabs, while upstream
+      always paints at kFaviconSize.
+    regex:
+      re_pattern:
+        '(std::min\(gfx::kFaviconSize, contents_bounds\.height\(\)\)\);\n)'
+      replace: |-
+        \1
+          gfx::ScopedCanvas scoped_scale(canvas);
+          if (const float scale = std::min(contents_bounds.width(),
+                                           contents_bounds.height()) /
+                                  static_cast<float>(gfx::kFaviconSize);
+              scale > 1.0f) {
+            canvas->Translate(contents_bounds.OffsetFromOrigin());
+            canvas->Scale(scale, scale);
+            canvas->Translate(-icon_bounds.OffsetFromOrigin());
+          }

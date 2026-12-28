@@ -172,6 +172,8 @@ class BraveTab : public Tab
 
   bool IsAtMinWidthForVerticalTabStrip() const;
 
+  void EnlargeIconForCollapsedVerticalTabs();
+
   // Initializes the tree toggle button.
   void InitTreeToggleButton();
 

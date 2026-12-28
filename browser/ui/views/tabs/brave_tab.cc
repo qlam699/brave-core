@@ -34,6 +34,7 @@
 #include "chrome/browser/ui/views/tabs/tab/alert_indicator_button.h"
 #include "chrome/browser/ui/views/tabs/tab/tab_close_button.h"
 #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
+#include "chrome/browser/ui/views/tabs/tab/tab_title.h"
 #include "chrome/browser/ui/views/tabs/tab_slot_controller.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
@@ -665,8 +666,36 @@ void BraveTab::Layout(PassKey) {
     }
   }
 
+  EnlargeIconForCollapsedVerticalTabs();
   LayoutTreeToggleButton();
   LayoutSmallTabAccentIcon();
+}
+
+void BraveTab::EnlargeIconForCollapsedVerticalTabs() {
+  auto* vtc =
+      VerticalTabController::From(controller()->GetBrowserWindowInterface());
+  if (!vtc || !vtc->ShouldShowBraveVerticalTabs()) {
+    return;
+  }
+
+  const int extra = vtc->GetVerticalTabIconSize() - gfx::kFaviconSize;
+  if (icon_->GetVisible() && extra > 0) {
+    // TabIcon scales what it paints to fill its bounds.
+    gfx::Rect bounds = icon_->bounds();
+    bounds.Outset(extra / 2);
+    icon_->SetBoundsRect(bounds);
+  }
+
+  // Make room for the larger icon when the collapsed strip floats and shows
+  // titles. Tab::Layout() only moves the title when its target changes, so
+  // always offset from the target to keep repeated layouts from adding up.
+  if (title_->GetVisible() && !title_animation_.is_animating()) {
+    gfx::Rect title_bounds = target_title_bounds_;
+    if (icon_->GetVisible() && !center_icon_) {
+      title_bounds.Inset(gfx::Insets::TLBR(0, extra / 2, 0, 0));
+    }
+    title_->SetBoundsRect(title_bounds);
+  }
 }
 
 void BraveTab::CenterIconsInPinnedSplitTab() {
@@ -710,7 +739,7 @@ void BraveTab::MaybeAdjustLeftForPinnedTab(gfx::Rect* bounds,
 
   // We keep favicon on fixed position so that it won't move left and right
   // during animation.
-  bounds->set_x((tabs::kVerticalTabMinWidth - gfx::kFaviconSize) / 2);
+  bounds->set_x((GetTabHeight() - gfx::kFaviconSize) / 2);
   if (ShouldPaintTabAccent() && ShouldShowLargeAccentIcon()) {
     bounds->set_x(bounds->x() + kTabAccentIconAreaWidth);
   }
@@ -732,7 +761,7 @@ bool BraveTab::ShouldShowLargeAccentIcon() const {
   if (auto* vtc = VerticalTabController::From(
           controller()->GetBrowserWindowInterface());
       vtc && vtc->ShouldShowBraveVerticalTabs()) {
-    return width() >= tabs::kVerticalTabMinWidth + kTabAccentIconAreaWidth;
+    return width() >= GetTabHeight() + kTabAccentIconAreaWidth;
   }
 
   return width() >= tab_style()->GetStandardWidth(split().has_value()) * 0.5;
@@ -759,8 +788,7 @@ bool BraveTab::ShouldRenderAsNormalTab() const {
 bool BraveTab::IsAtMinWidthForVerticalTabStrip() const {
   auto* vtc =
       VerticalTabController::From(controller()->GetBrowserWindowInterface());
-  return vtc && vtc->ShouldShowBraveVerticalTabs() &&
-         width() <= tabs::kVerticalTabMinWidth;
+  return vtc && vtc->ShouldShowBraveVerticalTabs() && width() <= GetTabHeight();
 }
 
 void BraveTab::OnTabDataChanged(TabChangeType tab_change_type,

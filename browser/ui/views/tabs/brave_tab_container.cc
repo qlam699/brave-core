@@ -418,9 +418,10 @@ void BraveTabContainer::StartInsertTabAnimation(int model_index) {
 
   auto* new_tab = GetTabAtModelIndex(model_index);
   gfx::Rect bounds = new_tab->bounds();
-  bounds.set_height(tabs::kVerticalTabHeight);
-  const auto tab_width = IsPinned(new_tab) ? tabs::kVerticalTabMinWidth
-                                           : tab_style_->GetStandardWidth(true);
+  const int tab_size = new_tab->GetTabHeight();
+  bounds.set_height(tab_size);
+  const auto tab_width =
+      IsPinned(new_tab) ? tab_size : tab_style_->GetStandardWidth(true);
   bounds.set_width(tab_width);
   bounds.set_x(-tab_width);
   // TabContainer::AddTabs() animates to the ideal bounds once for all the tabs

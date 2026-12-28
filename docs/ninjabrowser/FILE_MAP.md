@@ -77,6 +77,7 @@ Open these files first. Paths are under `src/` unless noted.
 | Brave prefs | `brave/chromium_src/chrome/common/pref_names.h` (`kBraveVerticalTabsEnabled`, collapse, side, width) |
 | Region view | `brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h` `.cc` |
 | Browser tests | `brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_browsertest.cc` |
+| Collapsed icon size (D18) | `brave/browser/ui/tabs/vertical_tab_controller.cc`, `brave/browser/ui/views/tabs/brave_tab.cc`, `brave_tab_strip_layout_helper.*`, `vertical_tab_strip_region_view.cc`, `brave/rewrite/chrome/browser/ui/views/tabs/tab/tab_icon.cc.yaml` |
 | Tab strip model | `brave/browser/ui/tabs/brave_tab_strip_model.h` |
 | Auto-group tabs by site (D17) | `brave/browser/ui/tabs/public/domain_tab_group_controller.h`, `brave/browser/ui/tabs/domain_tab_group_controller.cc`, created in `brave/browser/ui/browser_window/internal/brave_browser_window_features.cc` |
 | Auto-group pref / setting | `brave/browser/ui/tabs/brave_tab_prefs.h` `.cc` (`kAutoGroupTabsByDomain`), `brave/browser/resources/settings/brave_appearance_page/tabs.html`, `brave/app/brave_settings_strings.grdp`, `brave/browser/extensions/api/settings_private/brave_prefs_util.cc`, `brave/browser/prefs/brave_pref_service_incognito_allowlist.cc` |

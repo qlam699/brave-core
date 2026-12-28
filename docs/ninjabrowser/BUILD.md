@@ -8,16 +8,20 @@ changes.
 
 `gn` and `ninja` are in depot_tools, not necessarily on the session PATH.
 
+Use `src/brave/vendor/depot_tools`. On 2026-12-28 `autoninja` from
+`src/third_party/depot_tools` failed with `python3_bin_reldir.txt not found`.
+For a direct `autoninja` call also set `DEPOT_TOOLS_WIN_TOOLCHAIN=0`.
+
 PowerShell:
 
 ```powershell
-$env:PATH = "D:\workspace\ninjabrowser\src\third_party\depot_tools;$env:PATH"
+$env:PATH = "D:\workspace\ninjabrowser\src\brave\vendor\depot_tools;$env:PATH"
 ```
 
 bash:
 
 ```bash
-export PATH="/d/workspace/ninjabrowser/src/third_party/depot_tools:$PATH"
+export PATH="/d/workspace/ninjabrowser/src/brave/vendor/depot_tools:$PATH"
 ```
 
 ## Incremental Brave build
@@ -25,7 +29,7 @@ export PATH="/d/workspace/ninjabrowser/src/third_party/depot_tools:$PATH"
 From `src/brave`:
 
 ```powershell
-$env:PATH = "D:\workspace\ninjabrowser\src\third_party\depot_tools;$env:PATH"
+$env:PATH = "D:\workspace\ninjabrowser\src\brave\vendor\depot_tools;$env:PATH"
 cd D:\workspace\ninjabrowser\src\brave
 pnpm run build
 pnpm run start
@@ -54,7 +58,7 @@ updates branding, and regenerates Ninja files before compiling. After GN is
 already generated, a C++-only edit can use the shorter loop:
 
 ```bash
-export PATH="/d/workspace/ninjabrowser/src/third_party/depot_tools:$PATH"
+export PATH="/d/workspace/ninjabrowser/src/brave/vendor/depot_tools:$PATH"
 autoninja -C "D:/workspace/ninjabrowser/src/out/Component" brave
 D:/workspace/ninjabrowser/src/out/Component/brave.exe
 ```

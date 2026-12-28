@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-28.
 
+Collapsed vertical tabs now have a configurable icon size (D18, task 2.4):
+Settings → Appearance → Tabs → "Icon size when vertical tabs are
+collapsed", with Default (16px icon, 32px row), Large (20/40) and Extra
+large (24/48).
+
 Tabs of the same site (eTLD+1) are now grouped automatically across all
 containers once two or more are open (D17, task 6.4). The toggle is
 Settings → Appearance → Tabs → "Automatically group tabs from the same
@@ -72,6 +77,7 @@ Reuse `SidebarContainerView` / `SidebarController`. Do not write a new sidebar.
 | 2.1 | Use Brave vertical tabs via `kBraveVerticalTabsEnabled` | todo |
 | 2.2 | Keep `TabStripModel` as the only tab state | todo |
 | 2.3 | Do not also drive upstream `kVerticalTabsEnabled` as a second backend | todo |
+| 2.4 | Configurable icon size for collapsed vertical tabs (D18) | done — built on 2026-12-28. Screenshots with temporary profiles: sizes 16 and 24 laid out correctly, the new-tab `+` stayed centered under the icons, and choosing "Extra large" in Settings resized the open window at once. Not checked: hover-expanded strip, pinned tabs, the audio icon (it is not enlarged), RTL. Fixed on 2026-12-28: titles drifted right on every hover relayout in the floating strip; built, hover-expanded view not yet visually confirmed. No tests added; `brave_browser_tests.exe` is still absent. |
 
 ## Phase 3 — one website panel
 

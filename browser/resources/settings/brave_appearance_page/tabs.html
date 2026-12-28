@@ -72,6 +72,15 @@
         label="$i18n{SETTINGS_APPEARANCE_SETTINGS_TABS_USE_TREE_TABS}">
       </settings-checkbox>
     </template>
+    <div class="list-item">
+      <div class="flex">
+        $i18n{SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE}
+      </div>
+      <settings-dropdown-menu
+        pref-key="brave.tabs.vertical_tabs_collapsed_icon_size"
+        menu-options="[[collapsedIconSizes_]]">
+      </settings-dropdown-menu>
+    </div>
     <settings-radio-group
     class="list-item"
     pref-key="brave.tabs.vertical_tabs_on_right"

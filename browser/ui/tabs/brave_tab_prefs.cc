@@ -41,6 +41,7 @@ void RegisterBraveProfilePrefs(PrefRegistrySimple* registry) {
   registry->RegisterBooleanPref(prefs::kVerticalTabsShowScrollbar, false);
   registry->RegisterBooleanPref(prefs::kVerticalTabsFloatingEnabled, true);
   registry->RegisterIntegerPref(prefs::kVerticalTabsExpandedWidth, 220);
+  registry->RegisterIntegerPref(kVerticalTabsCollapsedIconSize, 16);
 #endif
 
   registry->RegisterBooleanPref(kShowHorizontalTabScrollButtons, false);

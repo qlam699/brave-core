@@ -302,6 +302,13 @@ bool BraveTabStrip::IsInCollapsedTreeTabNode(
       ->IsInCollapsedTreeTabNode(id);
 }
 
+int BraveTabStrip::GetVerticalTabSize() const {
+  if (auto* vtc = VerticalTabController::From(GetBrowserWindowInterface())) {
+    return vtc->GetVerticalTabSize();
+  }
+  return tabs::kVerticalTabHeight;
+}
+
 bool BraveTabStrip::ShouldShowPinnedTabsInGrid() const {
   // Basically we don't want to layout pinned tabs in grid when vertical tabs
   // are floating. Otherwise, pinned tabs would jump to the top of tab strip

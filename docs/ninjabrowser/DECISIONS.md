@@ -42,6 +42,7 @@ already in force for agents.
 | D15 | Show frozen visual state on sidebar web-panel icons (dimmed `0.55f` favicon opacity + muted slate-gray trailing pill) and provide right-click `Freeze panel now` / `Freeze all inactive panels` quick actions. | User request (mục 8), 2026-12-27 |
 | D16 | Clicking the browser's main content area outside an open sidebar web panel automatically closes (hides) the web panel while keeping its `WebContents` alive. Clicking the desktop, another app window, the browser toolbar/omnibox, inside the panel, or its resize border keeps the panel open. | User request, 2026-12-27 |
 | D17 | Automatically group tabs of the same site: one group per registrable domain (eTLD+1, e.g. `mail.google.com` and `docs.google.com` → `google.com`), across all containers, for every web tab (container or not). Group only when at least 2 tabs share the domain. On by default, with a Settings → Appearance → Tabs toggle (`brave.tabs.auto_group_by_domain`). Never move tabs in groups the user made, and leave a tab alone after the user moves it in or out of a group until it navigates to another site. | User request + AskQuestion answers, 2026-12-28 |
+| D18 | The user can enlarge the icons of collapsed vertical tabs so they are easier to click. Three sizes. Applies only to the collapsed strip; hovering to expand it keeps the chosen size so rows do not move under the pointer. | User request, 2026-12-28; sizes and hover behavior chosen by the agent |
 
 D1 is implemented: `kSidebarWebPanel` is enabled by default.
 

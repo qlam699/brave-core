@@ -53,6 +53,7 @@ base::span<const base::cstring_view> GetBravePersistentPrefNames() {
       brave_tabs::kAlwaysHideTabCloseButton,
       brave_tabs::kMiddleClickCloseTabEnabled,
       brave_tabs::kAutoGroupTabsByDomain,
+      brave_tabs::kVerticalTabsCollapsedIconSize,
       brave_tabs::kTabMinWidthMode,
       brave_tabs::kScrollableHorizontalTabStrip,
       brave_tabs::kShowHorizontalTabScrollButtons,

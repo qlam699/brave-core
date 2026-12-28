@@ -56,6 +56,16 @@ class VerticalTabController {
 
   bool IsVerticalTabOnRight() const;
 
+  // Set by the vertical tab strip. Floating over a collapsed strip keeps this
+  // true, so that tabs don't change size under the mouse.
+  void set_vertical_tabs_collapsed(bool collapsed) { collapsed_ = collapsed; }
+
+  // Favicon size of vertical tabs. Larger than default only while collapsed.
+  int GetVerticalTabIconSize() const;
+
+  // Height of a vertical tab, and also its width when collapsed.
+  int GetVerticalTabSize() const;
+
   // Returns true if we should hide vertical tab completely when collapsed. In
   // this case vertical tab strip will be almost a few pixels wide vertical bar
   // when collapsed. And will expand to show tab icons when mouse is over the
@@ -78,6 +88,7 @@ class VerticalTabController {
 
   BrowserWindowInterface::Type type_;
   raw_ptr<PrefService> prefs_;
+  bool collapsed_ = false;
   raw_ptr<FocusModeController> focus_mode_controller_;
 
   base::RepeatingClosureList fullscreen_state_changed_callbacks_;

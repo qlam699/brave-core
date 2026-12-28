@@ -66,12 +66,14 @@ int GetSplitViewTileCornerRadius(const Tab& tab, bool is_vertical_tab);
 void CalculatePinnedTabsBoundsInGrid(
     const std::vector<TabWidthConstraints>& tabs,
     std::optional<int> width,
-    std::vector<gfx::Rect>* result);
+    std::vector<gfx::Rect>* result,
+    int tab_size = kVerticalTabHeight);
 
 std::pair<std::vector<gfx::Rect>, LayoutDomain> CalculateVerticalTabBounds(
     const std::vector<TabWidthConstraints>& tabs,
     std::optional<int> width,
-    bool should_layout_pinned_tabs_in_grid);
+    bool should_layout_pinned_tabs_in_grid,
+    int tab_size = kVerticalTabHeight);
 
 // Core layout for a vertical-tabs drag pile, given the already-resolved drag
 // area width and floating state. Exposed separately from the TabStrip*

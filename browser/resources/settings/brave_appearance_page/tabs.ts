@@ -66,6 +66,29 @@ export class SettingsBraveAppearanceTabsElement extends SettingsBraveAppearanceT
           ]
         },
       },
+      collapsedIconSizes_: {
+        readOnly: true,
+        type: Array,
+        value() {
+          return [
+            {
+              value: 16,
+              name: loadTimeData.getString(
+                  'SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE_DEFAULT'),
+            },
+            {
+              value: 20,
+              name: loadTimeData.getString(
+                  'SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE_LARGE'),
+            },
+            {
+              value: 24,
+              name: loadTimeData.getString(
+                  'SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE_EXTRA_LARGE'),
+            },
+          ]
+        },
+      },
       tabTooltipModes_: {
         readyOnly: true,
         type: Array,
@@ -134,6 +157,7 @@ export class SettingsBraveAppearanceTabsElement extends SettingsBraveAppearanceT
     name: string,
     hidden?: boolean,
   }>
+  declare private collapsedIconSizes_: Array<{value: number, name: string}>
   declare private tabTooltipModes_:
       Array<{value: number, name: string}>
   declare private verticalTabsToggleEnabled_: boolean

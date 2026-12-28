@@ -5,6 +5,7 @@
 
 #include "brave/browser/ui/tabs/public/vertical_tab_controller.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/command_line.h"
@@ -17,6 +18,7 @@
 #include "chrome/browser/ui/tabs/features.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
+#include "ui/gfx/favicon_size.h"
 
 DEFINE_USER_DATA(VerticalTabController);
 
@@ -130,6 +132,21 @@ bool VerticalTabController::IsFloatingVerticalTabsEnabled() const {
 
 bool VerticalTabController::IsVerticalTabOnRight() const {
   return prefs_->GetBoolean(prefs::kVerticalTabsOnRight);
+}
+
+int VerticalTabController::GetVerticalTabIconSize() const {
+  if (!collapsed_ || !ShouldShowBraveVerticalTabs()) {
+    return gfx::kFaviconSize;
+  }
+
+  return std::clamp(
+      prefs_->GetInteger(brave_tabs::kVerticalTabsCollapsedIconSize),
+      gfx::kFaviconSize, 24);
+}
+
+int VerticalTabController::GetVerticalTabSize() const {
+  // The padding around the icon stays the same for every icon size.
+  return GetVerticalTabIconSize() * 2;
 }
 
 bool VerticalTabController::ShouldHideVerticalTabsCompletelyWhenCollapsed()

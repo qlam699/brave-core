@@ -171,6 +171,8 @@ class BraveVerticalTabStripRegionView : public views::View,
   void OnExpandedWidthPrefChanged();
   void OnHideComopletelyWhenCollapsedPrefChanged();
   void OnShowToggleButtonPrefChanged();
+  void OnCollapsedIconSizePrefChanged();
+  void InvalidateTabSizes();
 
   bool IsFloatingVerticalTabsEnabled() const;
   bool IsFloatingEnabledForBrowserFullscreen() const;
@@ -248,6 +250,7 @@ class BraveVerticalTabStripRegionView : public views::View,
   BooleanPrefMember show_toggle_button_pref_;
 
   IntegerPrefMember expanded_width_pref_;
+  IntegerPrefMember collapsed_icon_size_pref_;
   int expanded_width_ = 220;
 
   base::OneShotTimer mouse_enter_timer_;

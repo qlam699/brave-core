@@ -236,6 +236,18 @@
   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_AUTO_GROUP_BY_DOMAIN_DESC" desc="The description for the setting that automatically puts tabs from the same site into one tab group" formatter_data="webui=BraveSettings">
     When two or more tabs are open on the same site, they are grouped together, across all containers. Groups you create yourself are left alone.
   </message>
+  <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE" desc="Label of the dropdown choosing the icon size of collapsed vertical tabs" formatter_data="webui=BraveSettings">
+    Icon size when vertical tabs are collapsed
+  </message>
+  <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE_DEFAULT" desc="Default icon size option" formatter_data="webui=BraveSettings">
+    Default
+  </message>
+  <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE_LARGE" desc="Large icon size option" formatter_data="webui=BraveSettings">
+    Large
+  </message>
+  <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_COLLAPSED_ICON_SIZE_EXTRA_LARGE" desc="Extra large icon size option" formatter_data="webui=BraveSettings">
+    Extra large
+  </message>
   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_TABS_USE_FLOATING_VERTICAL_TABS" desc="The label for enabling floating mode for vertical tab strip">
     Auto expand on hover when minimized
   </message>

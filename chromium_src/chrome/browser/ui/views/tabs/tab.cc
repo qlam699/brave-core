@@ -53,7 +53,7 @@ int Tab::GetTabHeight() const {
       VerticalTabController::From(controller()->GetBrowserWindowInterface());
   if (vertical_tab_controller &&
       vertical_tab_controller->ShouldShowBraveVerticalTabs()) {
-    return tabs::kVerticalTabHeight;
+    return vertical_tab_controller->GetVerticalTabSize();
   }
   return GetLayoutConstant(LayoutConstant::kTabHeight);
 }

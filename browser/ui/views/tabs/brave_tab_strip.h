@@ -34,6 +34,7 @@ class BraveTabStrip : public TabStrip {
   BraveTabStrip& operator=(const BraveTabStrip&) = delete;
 
   bool ShouldShowPinnedTabsInGrid() const;
+  int GetVerticalTabSize() const;
 
   TabContainer* GetTabContainerForTesting();
 

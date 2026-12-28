@@ -60,6 +60,7 @@
 #include "ui/display/screen.h"
 #include "ui/events/event_observer.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/favicon_size.h"
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/views/accessibility/accessibility_paint_checks.h"
@@ -149,8 +150,6 @@ class VerticalTabNewTabButton : public BraveNewTabButton {
 
     SetNotifyEnterExitOnChild(true);
 
-    constexpr int kNewTabVerticalPadding = 7;
-    constexpr int kNewTabHorizontalPadding = 8;
     SetLayoutManager(std::make_unique<views::FlexLayout>())
         ->SetOrientation(views::LayoutOrientation::kHorizontal)
         .SetCrossAxisAlignment(views::LayoutAlignment::kStretch)
@@ -212,6 +211,24 @@ class VerticalTabNewTabButton : public BraveNewTabButton {
 
   ~VerticalTabNewTabButton() override = default;
 
+  // Keeps the plus icon the same size as the tab icons, and centered under
+  // them.
+  void SetTabIconSize(int tab_icon_size) {
+    if (tab_icon_size_ == tab_icon_size) {
+      return;
+    }
+    tab_icon_size_ = tab_icon_size;
+
+    const int plus_size = brave::GetToolbarsIconSize().value_or(16) *
+                          tab_icon_size / gfx::kFaviconSize;
+    plus_icon_->SetImage(ui::ImageModel::FromVectorIcon(
+        kLeoPlusAddIcon, kColorBraveVerticalTabNTBIconColor, plus_size));
+    // The button is twice as wide as a tab icon when collapsed.
+    static_cast<views::FlexLayout*>(GetLayoutManager())
+        ->SetInteriorMargin(gfx::Insets::VH(
+            kNewTabVerticalPadding, (tab_icon_size * 2 - plus_size) / 2));
+  }
+
   gfx::Insets GetInsets() const override {
     // This button doesn't need any insets. Invalidate parent's one.
     return gfx::Insets();
@@ -244,8 +261,12 @@ class VerticalTabNewTabButton : public BraveNewTabButton {
         views::CreateRoundedRectBackground(bg_color_id, GetCornerRadius()));
   }
 
+  static constexpr int kNewTabVerticalPadding = 7;
+  static constexpr int kNewTabHorizontalPadding = 8;
+
   raw_ptr<views::ImageView> plus_icon_ = nullptr;
   raw_ptr<views::Label> text_ = nullptr;
+  int tab_icon_size_ = gfx::kFaviconSize;
 };
 
 BEGIN_METADATA(VerticalTabNewTabButton)
@@ -325,6 +346,12 @@ BraveVerticalTabStripRegionView::BraveVerticalTabStripRegionView(
   SetBackground(views::CreateSolidBackground(kColorToolbar));
 
   auto* prefs = browser_->GetProfile()->GetPrefs();
+
+  collapsed_icon_size_pref_.Init(
+      brave_tabs::kVerticalTabsCollapsedIconSize, prefs,
+      base::BindRepeating(
+          &BraveVerticalTabStripRegionView::OnCollapsedIconSizePrefChanged,
+          base::Unretained(this)));
 
   expanded_width_pref_.Init(
       prefs::kVerticalTabsExpandedWidth, prefs,
@@ -443,6 +470,25 @@ void BraveVerticalTabStripRegionView::RemovedFromWidget() {
   }
 }
 
+void BraveVerticalTabStripRegionView::OnCollapsedIconSizePrefChanged() {
+  InvalidateTabSizes();
+  PreferredSizeChanged();
+  InvalidateLayout();
+}
+
+void BraveVerticalTabStripRegionView::InvalidateTabSizes() {
+  if (!VerticalTabController::From(browser_)->ShouldShowBraveVerticalTabs()) {
+    return;
+  }
+
+  auto tab_strip = original_region_view_->tab_strip_;
+  for (int i = 0; i < tab_strip->GetTabCount(); ++i) {
+    tab_strip->tab_at(i)->InvalidateLayout();
+  }
+  tab_strip->tab_container_->InvalidateIdealBounds();
+  tab_strip->tab_container_->CompleteAnimationAndLayout();
+}
+
 void BraveVerticalTabStripRegionView::ToggleState() {
   if (state_ == State::kExpanded) {
     collapsed_pref_.SetValue(true);
@@ -525,6 +571,13 @@ void BraveVerticalTabStripRegionView::SetState(State state) {
 
   last_state_ = std::exchange(state_, state);
   resize_area_->SetEnabled(state == State::kExpanded);
+  if (state != State::kFloating) {
+    VerticalTabController::From(browser_)->set_vertical_tabs_collapsed(
+        state == State::kCollapsed);
+    // Tab size depends on the collapsed state.
+    PreferredSizeChanged();
+    InvalidateTabSizes();
+  }
 
   if (!VerticalTabController::From(browser_)->ShouldShowBraveVerticalTabs()) {
     // This can happen when "float on mouse hover" is enabled and tab strip
@@ -672,10 +725,11 @@ void BraveVerticalTabStripRegionView::Layout(PassKey) {
 
   const auto contents_bounds = GetContentsBounds();
 
-  constexpr int kNewTabButtonHeight = tabs::kVerticalTabHeight;
+  const int new_tab_button_height =
+      VerticalTabController::From(browser_)->GetVerticalTabSize();
   const int contents_view_max_height =
       contents_bounds.height() - tabs::kMarginForVerticalTabContainers -
-      kNewTabButtonHeight - tabs::kMarginForVerticalTabContainers -
+      new_tab_button_height - tabs::kMarginForVerticalTabContainers -
       kSeparatorHeight;
   // Using tab_container_'s preferred height because tab_strip's preferred
   // height could be 0 in tests.
@@ -696,8 +750,13 @@ void BraveVerticalTabStripRegionView::Layout(PassKey) {
   separator_->SetBoundsRect(separator_bounds);
   gfx::Rect new_tab_button_bounds(
       separator_->bounds().bottom_left(),
-      gfx::Size(separator_bounds.width(), kNewTabButtonHeight));
+      gfx::Size(separator_bounds.width(), new_tab_button_height));
   new_tab_button_bounds.Offset(0, tabs::kMarginForVerticalTabContainers);
+  if (auto* button =
+          views::AsViewClass<VerticalTabNewTabButton>(new_tab_button_)) {
+    button->SetTabIconSize(
+        VerticalTabController::From(browser_)->GetVerticalTabIconSize());
+  }
   new_tab_button_->SetBoundsRect(new_tab_button_bounds);
 
   // Put resize area, overlapped with contents.
@@ -1112,7 +1171,7 @@ int BraveVerticalTabStripRegionView::GetPreferredWidthForState(
       return 0;
     }
 
-    return tabs::kVerticalTabMinWidth +
+    return VerticalTabController::From(browser_)->GetVerticalTabSize() +
            tabs::kMarginForVerticalTabContainers * 2 +
            (include_border ? GetInsets().width() : 0);
   };

@@ -113,6 +113,25 @@ both as sources of truth.
 Default for Brave vertical tabs is off
 (`VerticalTabControllerUnitTest.ShouldShowBraveVerticalTabsDefaultOff`).
 
+### Collapsed icon size (D18)
+
+Pref `brave.tabs.vertical_tabs_collapsed_icon_size` (16, 20 or 24; default
+16). `VerticalTabController::GetVerticalTabIconSize()` returns it while the
+window's strip is collapsed, including while floating over a collapsed
+strip. The strip region view reports the state in `SetState()`, so
+per-window expand state works. In Focus Mode the strip counts as collapsed.
+
+`GetVerticalTabSize()` is twice the icon size and replaces the fixed 32px
+for row height, collapsed width, pinned grid and new-tab button. Do not use
+`tabs::kVerticalTabHeight` for new vertical-tab layout.
+
+`BraveTab::EnlargeIconForCollapsedVerticalTabs()` grows the `TabIcon` view,
+and a plaster on `TabIcon::OnPaint()` scales the painting to fill it.
+
+It also offsets the title. `Tab::Layout()` only moves the title when
+`target_title_bounds_` changes, so offset from that value, never from the
+title's current bounds, or the offset adds up on every layout.
+
 ## Side panel vs website panel
 
 These are different surfaces that share the same window space.

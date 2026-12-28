@@ -65,7 +65,8 @@ TabStripLayoutHelper::CalculateBoundsExcludingHiddenWebPanels(
     if (use_vertical_tabs_) {
       return tabs::CalculateVerticalTabBounds(
           widths, available_width,
-          GetBraveTabStrip()->ShouldShowPinnedTabsInGrid());
+          GetBraveTabStrip()->ShouldShowPinnedTabsInGrid(),
+          GetBraveTabStrip()->GetVerticalTabSize());
     }
     return CalculateTabBounds(widths, available_width);
   };

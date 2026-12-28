@@ -74,7 +74,8 @@ int CalculateNestingOffset(int available_width_for_tab,
 
 void CalculateVerticalLayout(const std::vector<TabWidthConstraints>& tabs,
                              std::optional<int> width,
-                             std::vector<gfx::Rect>* result) {
+                             std::vector<gfx::Rect>* result,
+                             int tab_size) {
   DCHECK(tabs.size());
   DCHECK(result);
 
@@ -135,8 +136,7 @@ void CalculateVerticalLayout(const std::vector<TabWidthConstraints>& tabs,
       rect.set_width(rect.width() - offset);
     }
 
-    rect.set_height(tab.state().open() == TabOpen::kOpen ? kVerticalTabHeight
-                                                         : 0);
+    rect.set_height(tab.state().open() == TabOpen::kOpen ? tab_size : 0);
     result->push_back(rect);
 
     // Update rect for the next tab.
@@ -177,7 +177,8 @@ int GetSplitViewTileCornerRadius(const Tab& tab, bool is_vertical_tab) {
 void CalculatePinnedTabsBoundsInGrid(
     const std::vector<TabWidthConstraints>& tabs,
     std::optional<int> width,
-    std::vector<gfx::Rect>* result) {
+    std::vector<gfx::Rect>* result,
+    int tab_size) {
   DCHECK(tabs.size());
   DCHECK(result);
   DCHECK(result->empty());
@@ -195,7 +196,7 @@ void CalculatePinnedTabsBoundsInGrid(
   // We need to lay out pinned tabs in a grid while filling the available width.
   // This will be done with base width and distributing extra widths to the
   // first few tabs by 1 pixels.
-  auto base_pinned_tab_width = kVerticalTabMinWidth;
+  auto base_pinned_tab_width = tab_size;
   std::vector<int> extra_widths;
   int tabs_in_one_row = 1;
 
@@ -203,7 +204,7 @@ void CalculatePinnedTabsBoundsInGrid(
     auto available_width = width.value() - 2 * kMarginForVerticalTabContainers;
     // 1. Check if how many pinned tabs can fit in one row.
     tabs_in_one_row = (available_width + kVerticalTabsSpacing) /
-                      (kVerticalTabMinWidth + kVerticalTabsSpacing);
+                      (tab_size + kVerticalTabsSpacing);
     tabs_in_one_row = std::min(pinned_tab_count, std::max(1, tabs_in_one_row));
 
     // 2. Calculate pinned tabs width so that they fit in one row.
@@ -228,7 +229,7 @@ void CalculatePinnedTabsBoundsInGrid(
                  /* y= */ kMarginForVerticalTabContainers,
                  /* width= */ base_pinned_tab_width +
                      (extra_widths.empty() ? 0 : extra_widths[0]),
-                 /* height= */ kVerticalTabHeight);
+                 /* height= */ tab_size);
   int i = 0;
   for (const auto& tab : tabs) {
     if (tab.state().pinned() != TabPinned::kPinned) {
@@ -253,7 +254,7 @@ void CalculatePinnedTabsBoundsInGrid(
     // been updated for the next tab, so |rect.right()| would be off when the
     // widths differ.
     const int previous_right = result->back().right();
-    if (previous_right + kVerticalTabMinWidth + kVerticalTabsSpacing +
+    if (previous_right + tab_size + kVerticalTabsSpacing +
             kMarginForVerticalTabContainers <
         width.value_or(tab_style->GetStandardWidth(/*is_split*/ true))) {
       rect.set_x(previous_right + kVerticalTabsSpacing);
@@ -289,7 +290,8 @@ void CalculatePinnedTabsBoundsInGrid(
 std::pair<std::vector<gfx::Rect>, LayoutDomain> CalculateVerticalTabBounds(
     const std::vector<TabWidthConstraints>& tabs,
     std::optional<int> width,
-    bool should_layout_pinned_tabs_in_grid) {
+    bool should_layout_pinned_tabs_in_grid,
+    int tab_size) {
   // We can return LayoutDomain::kInactiveWidthEqualsActiveWidth always because
   // vertical tab uses same width for active and inactive tabs.
   if (tabs.empty()) {
@@ -299,9 +301,9 @@ std::pair<std::vector<gfx::Rect>, LayoutDomain> CalculateVerticalTabBounds(
 
   std::vector<gfx::Rect> bounds;
   if (should_layout_pinned_tabs_in_grid) {
-    CalculatePinnedTabsBoundsInGrid(tabs, width, &bounds);
+    CalculatePinnedTabsBoundsInGrid(tabs, width, &bounds, tab_size);
   }
-  CalculateVerticalLayout(tabs, width, &bounds);
+  CalculateVerticalLayout(tabs, width, &bounds, tab_size);
 
   DCHECK_EQ(tabs.size(), bounds.size());
   return {bounds, LayoutDomain::kInactiveWidthEqualsActiveWidth};
@@ -336,7 +338,7 @@ std::vector<gfx::Rect> CalculateBoundsForVerticalDraggedViews(
       if (!is_vertical_tabs_floating &&
           static_cast<const Tab*>(view)->data().pinned) {
         // In case it's a pinned tab, lay out them horizontally
-        bounds.emplace_back(x, y, tabs::kVerticalTabMinWidth, height);
+        bounds.emplace_back(x, y, height, height);
         x += kStackedOffset;
         continue;
       }
