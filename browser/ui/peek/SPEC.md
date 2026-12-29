@@ -7,7 +7,10 @@ The security model and the per-case security behavior are in
 
 ## Status
 
-`In Development`. Behind `brave://flags/#brave-peek`, disabled by default.
+`In Development`. Behind `brave://flags/#brave-peek`, enabled by default in
+ninjabrowser. Where this document says Shift+click or "click outside", see the
+triggers and exits below; the context menu item, the site info and Shields
+buttons and the hardening in SECURITY.md are not implemented yet.
 
 ## Team
 
@@ -28,9 +31,13 @@ it was.
 
 Triggers:
 
-- Shift+click on a link. This replaces the browser's default "open in new
-  window" for Shift+click.
-- "Open Link in Peek" in the link context menu.
+- Press and hold the left button on a link for 1 second. Moving the pointer
+  (a drag) or releasing earlier cancels. Releasing after Peek opens doesn't
+  follow the link. The browser process times this, so it needs no renderer
+  changes; the Peek load is sent without a referrer.
+- Drag a link. A drop zone appears in the middle of the page; dropping the link
+  on it opens Peek. Dropping anywhere else behaves as before. Images that
+  aren't links don't show the zone.
 
 ## Relation to company objectives
 
@@ -92,9 +99,8 @@ Shift+click behaves as it did.
 
 Exits from Open:
 
-- Escape, the close tab shortcut (Ctrl+W, Cmd+W on macOS), the close button, a
-  click outside the card, or `window.close()` from the page. All close Peek and
-  discard the page.
+- Escape, the close button, or `window.close()` from the page. All close Peek
+  and discard the page. A click outside the card does nothing.
 - "Open as tab". Moves the loaded page into a new active tab next to the current
   one. No reload.
 - "Open in split view". Moves the loaded page into a new active tab, as "Open as

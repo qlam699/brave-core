@@ -57,6 +57,10 @@ class PeekContents : public content::WebContentsDelegate {
 
   content::WebContents* web_contents() { return web_contents_.get(); }
 
+  // Gives up the page, to move it into a tab. This object must be destroyed
+  // right after.
+  std::unique_ptr<content::WebContents> ReleaseWebContents();
+
   // content::WebContentsDelegate:
   content::WebContents* OpenURLFromTab(
       content::WebContents* source,

@@ -98,6 +98,12 @@ PeekContents::~PeekContents() {
   }
 }
 
+std::unique_ptr<content::WebContents> PeekContents::ReleaseWebContents() {
+  web_contents_->SetDelegate(nullptr);
+  features_.reset();
+  return std::move(web_contents_);
+}
+
 content::WebContents* PeekContents::OpenURLFromTab(
     content::WebContents* source,
     const content::OpenURLParams& params,

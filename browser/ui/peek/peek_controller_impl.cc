@@ -17,22 +17,36 @@
 #include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
 #include "brave/browser/ui/peek/peek_contents.h"
+#include "brave/browser/ui/peek/peek_drop_zone_view.h"
+#include "brave/browser/ui/peek/peek_link_gesture_detector.h"
 #include "brave/browser/ui/peek/peek_utils.h"
 #include "brave/browser/ui/peek/peek_view.h"
 #include "brave/browser/ui/sidebar/sidebar_controller.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/sidebar/sidebar_web_panel_controller.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/tabs/split_tab_metrics.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "components/split_tabs/split_tab_visual_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/frame_tree_node_id.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/page_navigator.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/content_accelerators/accelerator_util.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/views/widget/widget.h"
+#include "url/gurl.h"
+
+namespace {
+
+constexpr gfx::Size kDropZoneSize(360, 200);
+
+}  // namespace
 
 // One Peek: its page, and the widget and card that show it over its source
 // tab. Owned by the controller.
@@ -66,6 +80,13 @@ class PeekControllerImpl::Peek : public PeekContents::Delegate,
   PeekView* view() { return view_; }
   views::Widget* widget() { return widget_.get(); }
 
+  // Takes the page out of the card. The Peek must be closed right after.
+  std::unique_ptr<content::WebContents> ReleaseContents() {
+    view_->SetWebContents(nullptr);
+    controller_->SetShowingContents(contents_->web_contents(), false);
+    return contents_->ReleaseWebContents();
+  }
+
   bool IsVisible() const { return widget_->IsVisible(); }
   void Show(bool animate) {
     if (IsVisible()) {
@@ -78,6 +99,7 @@ class PeekControllerImpl::Peek : public PeekContents::Delegate,
     paint_as_active_lock_ =
         controller_->browser_view_->GetWidget()->LockPaintAsActive();
     UpdateBounds();
+    view_->SetSplitViewButtonVisible(!source_tab_->IsSplit());
     if (animate) {
       view_->AnimateOpen();
     }
@@ -135,6 +157,10 @@ class PeekControllerImpl::Peek : public PeekContents::Delegate,
     PostControllerTask(&PeekControllerImpl::ClosePeek);
   }
 
+  void OnPeekViewOpenAsTabRequested() override { PostMoveToTab(false); }
+
+  void OnPeekViewOpenInSplitViewRequested() override { PostMoveToTab(true); }
+
  private:
   void CreateWidget() {
     views::Widget::InitParams params(
@@ -152,6 +178,13 @@ class PeekControllerImpl::Peek : public PeekContents::Delegate,
         base::BindOnce(&Peek::OnWidgetClosed, weak_factory_.GetWeakPtr()));
     view_ = widget_->SetContentsView(std::make_unique<PeekView>(
         *this, *controller_->browser_->GetProfile()));
+  }
+
+  void PostMoveToTab(bool split_with_source) {
+    PostPeekTask(
+        base::BindOnce([](PeekControllerImpl* controller, bool split,
+                          Peek& peek) { controller->MoveToTab(peek, split); },
+                       base::Unretained(&*controller_), split_with_source));
   }
 
   void RunTask(base::OnceCallback<void(Peek&)> task) {
@@ -187,9 +220,12 @@ PeekControllerImpl::PeekControllerImpl(BrowserWindowInterface& browser,
   browser_->GetTabStripModel()->AddObserver(this);
   contents_area_observation_.Observe(browser_view_->contents_container());
   browser_widget_observation_.Observe(browser_view_->GetWidget());
+  UpdateDetectors();
 }
 
-PeekControllerImpl::~PeekControllerImpl() = default;
+PeekControllerImpl::~PeekControllerImpl() {
+  drop_zone_view_ = nullptr;
+}
 
 PeekView* PeekControllerImpl::peek_view_for_testing() {
   auto* peek = GetActivePeek();
@@ -269,6 +305,89 @@ bool PeekControllerImpl::Open(content::WebContents& source,
   return true;
 }
 
+void PeekControllerImpl::SetTargetURL(content::WebContents* source,
+                                      const GURL& url) {
+  if (auto* detector = FindDetector(source)) {
+    detector->set_target_url(url);
+  }
+}
+
+GURL PeekControllerImpl::GetTargetURLForTesting(
+    content::WebContents* contents) const {
+  auto* detector = FindDetector(contents);
+  return detector ? detector->target_url() : GURL();
+}
+
+views::Widget* PeekControllerImpl::drop_zone_for_testing() {
+  return drop_zone_widget_ && drop_zone_widget_->IsVisible()
+             ? drop_zone_widget_.get()
+             : nullptr;
+}
+
+void PeekControllerImpl::OnLinkDragStarted(
+    content::RenderFrameHost& source_frame,
+    const GURL& url) {
+  content::WebContents* source =
+      content::WebContents::FromRenderFrameHost(&source_frame);
+  if (!CanOpenFrom(source) ||
+      !tabs::TabInterface::GetFromContents(source)->IsActivated() ||
+      !peek::CanOpenInPeek(peek::MakeOpenParams(source_frame, url))) {
+    return;
+  }
+  dragged_link_frame_ = source_frame.GetGlobalId();
+  dragged_link_ = url;
+  ShowDropZone();
+}
+
+void PeekControllerImpl::OnLinkDragEnded() {
+  // Only hidden, as this can run while the widget is handling the drag.
+  if (drop_zone_widget_) {
+    drop_zone_widget_->Hide();
+  }
+}
+
+void PeekControllerImpl::ShowDropZone() {
+  if (!drop_zone_widget_) {
+    views::Widget::InitParams params(
+        views::Widget::InitParams::CLIENT_OWNS_WIDGET,
+        views::Widget::InitParams::TYPE_WINDOW_FRAMELESS);
+    params.parent = browser_view_->GetWidget()->GetNativeView();
+    params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
+    // Taking focus would cancel the drag.
+    params.activatable = views::Widget::InitParams::Activatable::kNo;
+    params.name = "PeekDropZoneWidget";
+    drop_zone_widget_ = std::make_unique<views::Widget>();
+    drop_zone_widget_->Init(std::move(params));
+    drop_zone_view_ = drop_zone_widget_->SetContentsView(
+        std::make_unique<PeekDropZoneView>(base::BindRepeating(
+            &PeekControllerImpl::OnLinkDropped, base::Unretained(this))));
+  }
+  gfx::Rect bounds = GetTargetBoundsInScreen();
+  bounds.ClampToCenteredSize(kDropZoneSize);
+  drop_zone_widget_->SetBounds(bounds);
+  drop_zone_view_->SetHighlighted(false);
+  drop_zone_widget_->ShowInactive();
+}
+
+void PeekControllerImpl::OnLinkDropped() {
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&PeekControllerImpl::OpenDroppedLink,
+                                weak_factory_.GetWeakPtr(), dragged_link_frame_,
+                                dragged_link_));
+}
+
+void PeekControllerImpl::OpenDroppedLink(
+    content::GlobalRenderFrameHostId source_frame_id,
+    const GURL& url) {
+  OnLinkDragEnded();
+  auto* source_frame = content::RenderFrameHost::FromID(source_frame_id);
+  if (!source_frame) {
+    return;
+  }
+  Open(*content::WebContents::FromRenderFrameHost(source_frame),
+       peek::MakeOpenParams(*source_frame, url));
+}
+
 void PeekControllerImpl::Close() {
   if (auto* peek = GetActivePeek()) {
     ClosePeek(*peek);
@@ -288,7 +407,9 @@ void PeekControllerImpl::OnTabStripModelChanged(
     TabStripModel* tab_strip_model,
     const TabStripModelChange& change,
     const TabStripSelectionChange& selection) {
+  UpdateDetectors();
   if (selection.active_tab_changed()) {
+    OnLinkDragEnded();
     UpdateVisibility();
   }
 }
@@ -302,6 +423,8 @@ void PeekControllerImpl::OnViewBoundsChanged(views::View* observed_view) {
 void PeekControllerImpl::OnViewIsDeleting(views::View* observed_view) {
   contents_area_observation_.Reset();
   peeks_.clear();
+  drop_zone_view_ = nullptr;
+  drop_zone_widget_.reset();
 }
 
 void PeekControllerImpl::OnWidgetBoundsChanged(views::Widget* widget,
@@ -309,6 +432,30 @@ void PeekControllerImpl::OnWidgetBoundsChanged(views::Widget* widget,
   if (auto* peek = GetActivePeek()) {
     peek->UpdateBounds();
   }
+}
+
+void PeekControllerImpl::UpdateDetectors() {
+  TabStripModel* model = browser_->GetTabStripModel();
+  std::erase_if(detectors_, [&](const auto& detector) {
+    return !detector->web_contents() ||
+           model->GetIndexOfWebContents(detector->web_contents()) ==
+               TabStripModel::kNoTab;
+  });
+  for (int i = 0; i < model->count(); ++i) {
+    content::WebContents* contents = model->GetWebContentsAt(i);
+    if (contents && !FindDetector(contents)) {
+      detectors_.push_back(
+          std::make_unique<PeekLinkGestureDetector>(*this, *contents));
+    }
+  }
+}
+
+PeekLinkGestureDetector* PeekControllerImpl::FindDetector(
+    content::WebContents* contents) const {
+  auto it = std::ranges::find_if(detectors_, [&](const auto& detector) {
+    return detector->web_contents() == contents;
+  });
+  return it == detectors_.end() ? nullptr : it->get();
 }
 
 PeekControllerImpl::Peek* PeekControllerImpl::GetActivePeek() const {
@@ -342,6 +489,34 @@ void PeekControllerImpl::UpdateVisibility() {
   if (active_peek) {
     active_peek->Show(/*animate=*/false);
   }
+}
+
+void PeekControllerImpl::MoveToTab(Peek& peek, bool split_with_source) {
+  TabStripModel* model = browser_->GetTabStripModel();
+  const int source_index = model->GetIndexOfTab(&peek.source_tab());
+  CHECK_NE(source_index, TabStripModel::kNoTab);
+
+  // A split needs both tabs to share the pinned state and group.
+  const int add_types =
+      AddTabTypes::ADD_ACTIVE |
+      (model->IsTabPinned(source_index) ? AddTabTypes::ADD_PINNED
+                                        : AddTabTypes::ADD_NONE);
+  const auto group = model->GetTabGroupForTab(source_index);
+  const bool split =
+      split_with_source && !model->GetSplitForTab(source_index).has_value();
+
+  std::unique_ptr<content::WebContents> contents = peek.ReleaseContents();
+  ClosePeek(peek);
+
+  content::WebContents* raw_contents = contents.get();
+  const int index = model->InsertWebContentsAt(
+      source_index + 1, std::move(contents), add_types, group);
+  if (split) {
+    model->AddToNewSplit({source_index, index},
+                         split_tabs::SplitTabVisualData(),
+                         split_tabs::SplitTabCreatedSource::kToolbarButton);
+  }
+  raw_contents->Focus();
 }
 
 void PeekControllerImpl::ClosePeek(Peek& peek) {

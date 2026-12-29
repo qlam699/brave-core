@@ -1223,7 +1223,7 @@ constexpr flags_ui::FeatureEntry::Choice kVerticalTabMigrationChoices[] = {
                    "Brave Peek",                                              \
                    "Opens links in a floating preview over the current tab. " \
                    "Triggered by "                                            \
-                   "Shift+click and the link context menu.",                  \
+                   "Press and hold a link for 1 second.",                                    \
                    kOsDesktop,                                                \
                    FEATURE_VALUE_TYPE(peek::features::kBravePeek),            \
                }))

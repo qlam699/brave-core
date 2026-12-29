@@ -1,6 +1,18 @@
 # Tasks
 
-Last updated: 2026-12-28.
+Last updated: 2026-12-29.
+
+Link preview (D19): holding the left button on a link for 1 second, or
+dragging it onto the zone in the middle of the page, opens it in Brave's Peek
+card, now on by default, with "Open as tab" and "Open in split view" buttons.
+Full build and real-mouse checks passed on 2026-12-29 (hold, drag to the zone
+and off it, cross-origin iframe, short click, close, both buttons). Escape, dark
+theme, unit tests and browser tests have not been run.
+
+Real Windows input differs from DevTools clicks (a mouse move arrives while the
+button is down). Verify mouse features with real input.
+
+Build with `pnpm run build --ninja j:8` if clang reports "out of memory".
 
 Collapsed vertical tabs now have a configurable icon size (D18, task 2.4):
 Settings → Appearance → Tabs → "Icon size when vertical tabs are

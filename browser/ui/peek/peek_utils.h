@@ -10,6 +10,7 @@ class GURL;
 
 namespace content {
 struct OpenURLParams;
+class RenderFrameHost;
 }  // namespace content
 
 namespace url {
@@ -26,8 +27,10 @@ bool IsPeekableURL(const GURL& url);
 // initiator for SameSite cookies and fetch metadata.
 bool IsPeekableInitiator(const url::Origin& origin);
 
-// Whether `params` come from a Shift+click on a link in a page.
-bool IsShiftClickOpen(const content::OpenURLParams& params);
+// Params to open `url`, a link in `source_frame`, in Peek. They carry no
+// referrer, as the page's referrer policy isn't known to the browser.
+content::OpenURLParams MakeOpenParams(content::RenderFrameHost& source_frame,
+                                      const GURL& url);
 
 // Whether `params` can be loaded in Peek: an http(s) URL from an http(s) page,
 // so the load is treated like a link click rather than a browser-initiated

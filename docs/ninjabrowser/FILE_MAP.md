@@ -68,6 +68,17 @@ Open these files first. Paths are under `src/` unless noted.
 | Web panel browser tests | `brave/browser/ui/sidebar/web_panel_browsertest.cc` |
 | Web panel interactive tests | `brave/browser/ui/sidebar/web_panel_interactive_ui_tests.cc` |
 
+## Link preview (Peek, D19)
+
+| Concern | Path |
+| --- | --- |
+| Spec, feature flag | `brave/browser/ui/peek/SPEC.md`, `peek_features.cc` (`kBravePeek`) |
+| Card UI / per-tab controller | `brave/browser/ui/peek/peek_view.*`, `peek_controller_impl.*` |
+| Page owner and delegate | `brave/browser/ui/peek/peek_contents.*` |
+| 1 s long press, link drag start | `brave/browser/ui/peek/peek_link_gesture_detector.*` |
+| Drop zone for a dragged link | `brave/browser/ui/peek/peek_drop_zone_view.*`, `peek_controller_impl.cc` |
+| Link under the pointer | `brave/browser/ui/brave_browser_web_contents_delegate.cc` (`UpdateTargetURL`) |
+
 ## Vertical tabs
 
 | Concern | Path |

@@ -207,11 +207,11 @@ class PeekBrowserTest : public InProcessBrowserTest {
         base::test::RunUntil([&] { return !controller()->IsShowing(); }));
   }
 
-  // Adds a link covering the top-left of the page and Shift+clicks it.
-  void ShiftClickLink(
-      content::WebContents* contents,
-      const GURL& url,
-      const base::Location& location = base::Location::Current()) {
+  // Adds a link covering the top-left of the page and holds the left button on
+  // it. The button stays down.
+  void HoldLink(content::WebContents* contents,
+                const GURL& url,
+                const base::Location& location = base::Location::Current()) {
     SCOPED_TRACE(location.ToString());
     ASSERT_TRUE(content::ExecJs(contents, content::JsReplace(R"(
           const a = document.createElement('a');
@@ -223,11 +223,15 @@ class PeekBrowserTest : public InProcessBrowserTest {
         )",
                                                              url)));
     content::SimulateEndOfPaintHoldingOnPrimaryMainFrame(contents);
-    content::SimulateMouseClickAt(
-        contents, blink::WebInputEvent::kShiftKey,
-        blink::WebMouseEvent::Button::kLeft,
-        gfx::ToFlooredPoint(
-            content::GetCenterCoordinatesOfElementWithId(contents, "link")));
+    const gfx::Point center = gfx::ToFlooredPoint(
+        content::GetCenterCoordinatesOfElementWithId(contents, "link"));
+    content::SimulateMouseEvent(contents,
+                                blink::WebInputEvent::Type::kMouseMove, center);
+    ASSERT_TRUE(base::test::RunUntil(
+        [&] { return controller()->GetTargetURLForTesting(contents) == url; }));
+    content::SimulateMouseEvent(contents,
+                                blink::WebInputEvent::Type::kMouseDown,
+                                blink::WebMouseEvent::Button::kLeft, center);
   }
 
   // Returns the headers of the request for `relative_url`, if one was seen.
@@ -282,13 +286,13 @@ class PeekBrowserTest : public InProcessBrowserTest {
       request_headers_ GUARDED_BY(lock_);
 };
 
-IN_PROC_BROWSER_TEST_F(PeekBrowserTest, ShiftClickOpensPeek) {
+IN_PROC_BROWSER_TEST_F(PeekBrowserTest, LongPressOpensPeek) {
   const GURL target_url = GetURL("a.com", "/title2.html");
   content::WebContents* contents = active_contents();
 
   content::TestNavigationObserver observer(target_url);
   observer.StartWatchingNewWebContents();
-  ShiftClickLink(contents, target_url);
+  HoldLink(contents, target_url);
   observer.Wait();
 
   ASSERT_TRUE(controller()->IsShowing());
@@ -331,7 +335,7 @@ IN_PROC_BROWSER_TEST_F(PeekBrowserTest, CloseButtonClosesPeek) {
   WaitForPeekClosed();
 }
 
-IN_PROC_BROWSER_TEST_F(PeekBrowserTest, ClickOutsideCardClosesPeek) {
+IN_PROC_BROWSER_TEST_F(PeekBrowserTest, ClickOutsideCardKeepsPeek) {
   OpenPeek(GetURL("b.com", "/title2.html"));
 
   PeekView* peek_view = controller()->peek_view_for_testing();
@@ -340,7 +344,40 @@ IN_PROC_BROWSER_TEST_F(PeekBrowserTest, ClickOutsideCardClosesPeek) {
   peek_view->OnMousePressed(ui::MouseEvent(
       ui::EventType::kMousePressed, outside, outside, ui::EventTimeForNow(),
       ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON));
+  base::RunLoop().RunUntilIdle();
+  EXPECT_TRUE(controller()->IsShowing());
+}
+
+IN_PROC_BROWSER_TEST_F(PeekBrowserTest, OpenAsTabMovesPageWithoutReload) {
+  OpenPeek(GetURL("b.com", "/title2.html"));
+  content::WebContents* contents = peek_contents();
+  content::WebContents* source = active_contents();
+
+  views::test::ButtonTestApi(
+      controller()->peek_view_for_testing()->open_as_tab_button_for_testing())
+      .NotifyDefaultMouseClick();
   WaitForPeekClosed();
+
+  ASSERT_EQ(2, tab_strip_model()->count());
+  EXPECT_EQ(source, tab_strip_model()->GetWebContentsAt(0));
+  EXPECT_EQ(contents, active_contents());
+  EXPECT_FALSE(tab_strip_model()->GetSplitForTab(1).has_value());
+}
+
+IN_PROC_BROWSER_TEST_F(PeekBrowserTest, OpenInSplitViewSplitsWithSourceTab) {
+  OpenPeek(GetURL("b.com", "/title2.html"));
+  content::WebContents* contents = peek_contents();
+
+  views::test::ButtonTestApi(
+      controller()->peek_view_for_testing()->split_view_button_for_testing())
+      .NotifyDefaultMouseClick();
+  WaitForPeekClosed();
+
+  ASSERT_EQ(2, tab_strip_model()->count());
+  EXPECT_EQ(contents, active_contents());
+  ASSERT_TRUE(tab_strip_model()->GetSplitForTab(0).has_value());
+  EXPECT_EQ(tab_strip_model()->GetSplitForTab(0),
+            tab_strip_model()->GetSplitForTab(1));
 }
 
 // A Peek belongs to its tab: switching away hides it, and switching back shows
@@ -499,14 +536,14 @@ IN_PROC_BROWSER_TEST_F(PeekBrowserTest, CannotOpenFromAnotherWindow) {
 
 // Peek navigations carry the opener's origin, so SameSite and Fetch Metadata
 // treat them like a link click rather than a typed URL.
-IN_PROC_BROWSER_TEST_F(PeekBrowserTest, ShiftClickSendsInitiatorOrigin) {
-  const std::string path = "/title2.html?shift-click";
+IN_PROC_BROWSER_TEST_F(PeekBrowserTest, LongPressSendsInitiatorOrigin) {
+  const std::string path = "/title2.html?alt-click";
   const GURL target_url = https_server_.GetURL("b.test", path);
   SetSameSiteCookies(target_url);
 
   content::TestNavigationObserver observer(target_url);
   observer.StartWatchingNewWebContents();
-  ShiftClickLink(active_contents(), target_url);
+  HoldLink(active_contents(), target_url);
   observer.Wait();
   ASSERT_TRUE(controller()->IsShowing());
 

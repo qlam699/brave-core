@@ -26,7 +26,6 @@
 #include "url/origin.h"
 
 #if BUILDFLAG(ENABLE_PEEK)
-#include "brave/browser/ui/peek/peek_utils.h"
 #include "brave/browser/ui/peek/public/peek_controller.h"
 #endif
 
@@ -51,28 +50,6 @@ BraveBrowserWebContentsDelegate::BraveBrowserWebContentsDelegate(
       unload_controller_(unload_controller) {}
 
 BraveBrowserWebContentsDelegate::~BraveBrowserWebContentsDelegate() = default;
-
-content::WebContents* BraveBrowserWebContentsDelegate::OpenURLFromTab(
-    content::WebContents* source,
-    const content::OpenURLParams& params,
-    base::OnceCallback<void(content::NavigationHandle&)>
-        navigation_handle_callback) {
-#if BUILDFLAG(ENABLE_PEEK)
-  // While Peek is enabled, Shift+click on a link in a tab opens it in Peek
-  // instead of a new window. Link clicks from the renderer never ask for the
-  // navigation handle; callers that do get the window they asked for, since
-  // Peek doesn't hand out its navigation.
-  if (source && !navigation_handle_callback && peek::IsShiftClickOpen(params)) {
-    if (auto* peek_controller = PeekController::From(&*browser_);
-        peek_controller && peek_controller->Open(*source, params)) {
-      return peek_controller->GetWebContents();
-    }
-  }
-#endif  // BUILDFLAG(ENABLE_PEEK)
-
-  return BrowserWebContentsDelegate::OpenURLFromTab(
-      source, params, std::move(navigation_handle_callback));
-}
 
 content::WebContents* BraveBrowserWebContentsDelegate::AddNewContents(
     content::WebContents* source,
@@ -105,6 +82,13 @@ content::WebContents* BraveBrowserWebContentsDelegate::AddNewContents(
 void BraveBrowserWebContentsDelegate::UpdateTargetURL(
     content::WebContents* source,
     const GURL& url) {
+#if BUILDFLAG(ENABLE_PEEK)
+  // Peek needs to know which link is under a long press.
+  if (auto* peek_controller = PeekController::From(&*browser_)) {
+    peek_controller->SetTargetURL(source, url);
+  }
+#endif  // BUILDFLAG(ENABLE_PEEK)
+
   GURL target_url = url;
   if (url.SchemeIs(content::kChromeUIScheme)) {
     GURL::Replacements replacements;
@@ -112,6 +96,15 @@ void BraveBrowserWebContentsDelegate::UpdateTargetURL(
     target_url = target_url.ReplaceComponents(replacements);
   }
   BrowserWebContentsDelegate::UpdateTargetURL(source, target_url);
+}
+
+void BraveBrowserWebContentsDelegate::HandleDragEnded() {
+#if BUILDFLAG(ENABLE_PEEK)
+  if (auto* peek_controller = PeekController::From(&*browser_)) {
+    peek_controller->OnLinkDragEnded();
+  }
+#endif  // BUILDFLAG(ENABLE_PEEK)
+  BrowserWebContentsDelegate::HandleDragEnded();
 }
 
 void BraveBrowserWebContentsDelegate::BeforeUnloadFired(

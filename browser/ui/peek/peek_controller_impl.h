@@ -10,13 +10,18 @@
 #include <vector>
 
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
 #include "brave/browser/ui/peek/public/peek_controller.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "content/public/browser/global_routing_id.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget_observer.h"
+#include "url/gurl.h"
 
 class BrowserView;
+class PeekDropZoneView;
+class PeekLinkGestureDetector;
 class PeekView;
 
 namespace gfx {
@@ -49,11 +54,19 @@ class PeekControllerImpl : public PeekController,
   views::Widget* widget_for_testing();
   // The contents of `tab`'s Peek, shown or hidden.
   content::WebContents* GetWebContentsForTesting(tabs::TabInterface& tab);
+  // The link under the pointer in the tab showing `contents`.
+  GURL GetTargetURLForTesting(content::WebContents* contents) const;
+  // The drop zone of the link being dragged, or nullptr.
+  views::Widget* drop_zone_for_testing();
 
   // PeekController:
   bool CanOpenFrom(content::WebContents* source) override;
   bool Open(content::WebContents& source,
             const content::OpenURLParams& params) override;
+  void SetTargetURL(content::WebContents* source, const GURL& url) override;
+  void OnLinkDragStarted(content::RenderFrameHost& source_frame,
+                         const GURL& url) override;
+  void OnLinkDragEnded() override;
   void Close() override;
   bool IsShowing() const override;
   content::WebContents* GetWebContents() override;
@@ -75,12 +88,26 @@ class PeekControllerImpl : public PeekController,
  private:
   class Peek;
 
+  // Keeps one long press detector per tab of the window.
+  void UpdateDetectors();
+  PeekLinkGestureDetector* FindDetector(content::WebContents* contents) const;
+
+  void ShowDropZone();
+  // Opens the dragged link, once the drop is done with the drop zone.
+  void OnLinkDropped();
+  void OpenDroppedLink(content::GlobalRenderFrameHostId source_frame_id,
+                       const GURL& url);
+
   Peek* GetActivePeek() const;
   Peek* FindPeek(const tabs::TabInterface& source_tab) const;
   Peek* FindPeek(const content::WebContents& peek_contents) const;
 
   // Shows the active tab's Peek, if it has one, and hides the others.
   void UpdateVisibility();
+
+  // Moves `peek`'s page, without reloading it, into a new active tab next to
+  // its source tab, and optionally splits the two.
+  void MoveToTab(Peek& peek, bool split_with_source);
 
   // Destroys `peek` and its page.
   void ClosePeek(Peek& peek);
@@ -91,11 +118,20 @@ class PeekControllerImpl : public PeekController,
   const raw_ref<BrowserView> browser_view_;
 
   std::vector<std::unique_ptr<Peek>> peeks_;
+  std::vector<std::unique_ptr<PeekLinkGestureDetector>> detectors_;
 
   base::ScopedObservation<views::View, views::ViewObserver>
       contents_area_observation_{this};
   base::ScopedObservation<views::Widget, views::WidgetObserver>
       browser_widget_observation_{this};
+
+  // The link being dragged and the frame it is in.
+  content::GlobalRenderFrameHostId dragged_link_frame_;
+  GURL dragged_link_;
+  std::unique_ptr<views::Widget> drop_zone_widget_;
+  raw_ptr<PeekDropZoneView> drop_zone_view_ = nullptr;
+
+  base::WeakPtrFactory<PeekControllerImpl> weak_factory_{this};
 };
 
 #endif  // BRAVE_BROWSER_UI_PEEK_PEEK_CONTROLLER_IMPL_H_

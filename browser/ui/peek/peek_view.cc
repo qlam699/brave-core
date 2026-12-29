@@ -130,7 +130,7 @@ PeekView::PeekView(Delegate& delegate, Profile& profile) : delegate_(delegate) {
   scrim_ = AddChildView(std::make_unique<views::View>());
   scrim_->SetBackground(
       views::CreateSolidBackground(nala::kColorDialogsScrimBackground));
-  // Clicks fall through to this view, which dismisses Peek.
+  // Clicks fall through to this view, which swallows them.
   scrim_->SetCanProcessEventsWithinSubtree(false);
 
   card_ = AddChildView(std::make_unique<views::View>());
@@ -200,6 +200,15 @@ PeekView::PeekView(Delegate& delegate, Profile& profile) : delegate_(delegate) {
           .WithOrder(3));
   spacer->SetProperty(views::kMarginsKey, gfx::Insets());
 
+  open_as_tab_button_ = toolbar->AddChildView(CreateToolbarButton(
+      base::BindRepeating(&Delegate::OnPeekViewOpenAsTabRequested,
+                          base::Unretained(&delegate)),
+      kLeoLaunchIcon, IDS_PEEK_OPEN_AS_TAB));
+  split_view_button_ = toolbar->AddChildView(CreateToolbarButton(
+      base::BindRepeating(&Delegate::OnPeekViewOpenInSplitViewRequested,
+                          base::Unretained(&delegate)),
+      kLeoBrowserSplitViewVerticalIcon, IDS_PEEK_OPEN_IN_SPLIT_VIEW));
+
   close_button_ = toolbar->AddChildView(CreateToolbarButton(
       base::BindRepeating(&Delegate::OnPeekViewCloseRequested,
                           base::Unretained(&delegate)),
@@ -254,6 +263,10 @@ void PeekView::UpdateToolbar() {
   favicon_->SetVisible(!favicon.IsEmpty());
 }
 
+void PeekView::SetSplitViewButtonVisible(bool visible) {
+  split_view_button_->SetVisible(visible);
+}
+
 void PeekView::FocusContents() {
   web_view_->RequestFocus();
 }
@@ -284,9 +297,6 @@ void PeekView::Layout(PassKey) {
 }
 
 bool PeekView::OnMousePressed(const ui::MouseEvent& event) {
-  if (!card_->bounds().Contains(event.location())) {
-    delegate_->OnPeekViewCloseRequested();
-  }
   return true;
 }
 

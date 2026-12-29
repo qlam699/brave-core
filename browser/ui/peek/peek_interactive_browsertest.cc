@@ -3,9 +3,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "brave/browser/ui/peek/peek_controller_impl.h"
 #include "brave/browser/ui/peek/peek_features.h"
 #include "brave/browser/ui/peek/peek_view.h"
+#include "brave/browser/ui/peek/public/peek_controller.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/test/interaction/interactive_browser_test.h"
@@ -47,15 +50,25 @@ class PeekInteractiveBrowserTest : public InteractiveBrowserTest {
   }
 
  protected:
-  // Adds a link to `url` over the top-left of the page and Shift+clicks it.
-  auto ShiftClickLink(const GURL& url) {
+  // Adds a link to `url` over the top-left of the page and holds the left
+  // button on it.
+  auto HoldLink(const GURL& url) {
     return Steps(
         ExecuteJs(kSourceTabId, content::JsReplace(kAddLinkScript, url)),
         WaitForWebContentsPainted(kSourceTabId),
-        WithElement(kSourceTabId, [](ui::TrackedElement* el) {
-          content::SimulateMouseClickAt(
-              AsInstrumentedWebContents(el)->web_contents(),
-              blink::WebInputEvent::kShiftKey,
+        WithElement(kSourceTabId, [this, url](ui::TrackedElement* el) {
+          content::WebContents* contents =
+              AsInstrumentedWebContents(el)->web_contents();
+          content::SimulateMouseEvent(contents,
+                                      blink::WebInputEvent::Type::kMouseMove,
+                                      gfx::Point(50, 50));
+          ASSERT_TRUE(base::test::RunUntil([&] {
+            return static_cast<PeekControllerImpl*>(
+                       PeekController::From(browser()))
+                       ->GetTargetURLForTesting(contents) == url;
+          }));
+          content::SimulateMouseEvent(
+              contents, blink::WebInputEvent::Type::kMouseDown,
               blink::WebMouseEvent::Button::kLeft, gfx::Point(50, 50));
         }));
   }
@@ -76,7 +89,7 @@ IN_PROC_BROWSER_TEST_F(PeekInteractiveBrowserTest,
 
   RunTestSequence(InstrumentTab(kSourceTabId),
                   NavigateWebContents(kSourceTabId, source_url),
-                  ShiftClickLink(peek_url),
+                  HoldLink(peek_url),
                   InAnyContext(WaitForShow(PeekView::kCardElementId)),
                   InAnyContext(PressButton(PeekView::kCloseButtonElementId)),
                   InAnyContext(WaitForHide(PeekView::kCardElementId)),

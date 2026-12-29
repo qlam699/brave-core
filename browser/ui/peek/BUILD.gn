@@ -37,6 +37,8 @@ source_set("peek") {
     "peek_controller_impl.h",
     "peek_features.cc",
     "peek_features.h",
+    "peek_link_gesture_detector.cc",
+    "peek_link_gesture_detector.h",
     "peek_utils.cc",
     "peek_utils.h",
   ]
@@ -52,11 +54,14 @@ source_set("peek") {
     "//brave/browser:tab_helpers_header",
     "//components/prefs",
     "//content/public/common",
+    "//third_party/blink/public/common",
     "//ui/base",
   ]
 
   if (toolkit_views) {
     sources += [
+      "peek_drop_zone_view.cc",
+      "peek_drop_zone_view.h",
       "peek_view.cc",
       "peek_view.h",
     ]
@@ -99,6 +104,8 @@ source_set("peek") {
       "//ui/accessibility",
       "//ui/base/cursor",
       "//ui/base/cursor/mojom:cursor_type",
+      "//ui/base/dragdrop:types",
+      "//ui/base/dragdrop/mojom:mojom_shared",
       "//ui/color",
       "//ui/compositor",
       "//ui/content_accelerators",

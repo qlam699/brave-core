@@ -12,8 +12,11 @@ class BrowserWindowInterface;
 
 namespace content {
 struct OpenURLParams;
+class RenderFrameHost;
 class WebContents;
 }  // namespace content
+
+class GURL;
 
 // Per-window controller for Peek: a floating card over the active tab that
 // shows a link without leaving the current page. Each tab can have one Peek,
@@ -49,6 +52,16 @@ class PeekController {
   // `CanOpenFrom(source)` and `peek::CanOpenInPeek(params)`.
   virtual bool Open(content::WebContents& source,
                     const content::OpenURLParams& params) = 0;
+
+  // Records the URL of the link under the pointer in `source`, or an empty URL
+  // if there is none. Pressing and holding on it opens it in Peek.
+  virtual void SetTargetURL(content::WebContents* source, const GURL& url) = 0;
+
+  // A link in `source_frame` is being dragged: offers a zone to drop it on to
+  // open it in Peek, until `OnLinkDragEnded()`.
+  virtual void OnLinkDragStarted(content::RenderFrameHost& source_frame,
+                                 const GURL& url) = 0;
+  virtual void OnLinkDragEnded() = 0;
 
   // Closes the active tab's Peek and destroys its contents. Does nothing if
   // the active tab has no Peek.

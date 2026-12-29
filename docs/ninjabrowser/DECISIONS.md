@@ -123,6 +123,21 @@ frame around the panel with no bottom-right notch. The 2026-12-27
 when inactive or focused, while focusing the panel routed the main toolbar
 and omnibox (`google.com`) directly to the panel.
 
+## D19: link preview (Peek)
+
+User request + AskUserQuestion answers, 2026-12-29. Built on Brave's existing
+Peek (`brave/browser/ui/peek/`), now enabled by default:
+
+- Opens by holding the left button on a link for 1 second (changed the same
+  day from Alt+click, on user request). Alt+click and Shift+click keep their
+  default behavior.
+- Dragging a link also shows a drop zone in the middle of the page; dropping
+  on it opens Peek (user request, 2026-12-29).
+- Centered card with a dimmed backdrop. Closes with Escape or the close
+  button; clicking the backdrop does nothing.
+- "Open as tab" and "Open in split view" move the loaded page without reload.
+- One Peek per tab, kept while another tab is active.
+
 ## Not decided yet
 
 | ID | Topic | Notes |

@@ -36,36 +36,6 @@ TEST(PeekUtilsTest, IsPeekableURL) {
   EXPECT_FALSE(IsPeekableURL(GURL()));
 }
 
-TEST(PeekUtilsTest, IsShiftClickOpen) {
-  const GURL url("https://example.org/");
-  auto make_params = [&](WindowOpenDisposition disposition,
-                         bool renderer_initiated) {
-    content::OpenURLParams params(url, content::Referrer(), disposition,
-                                  ui::PAGE_TRANSITION_LINK, renderer_initiated);
-    params.user_gesture = true;
-    return params;
-  };
-
-  EXPECT_TRUE(IsShiftClickOpen(make_params(WindowOpenDisposition::kNewWindow,
-                                           /*renderer_initiated=*/true)));
-  // "Open link in new window" from the context menu is browser-initiated.
-  EXPECT_FALSE(IsShiftClickOpen(make_params(WindowOpenDisposition::kNewWindow,
-                                            /*renderer_initiated=*/false)));
-  EXPECT_FALSE(
-      IsShiftClickOpen(make_params(WindowOpenDisposition::kNewForegroundTab,
-                                   /*renderer_initiated=*/true)));
-
-  auto no_gesture = make_params(WindowOpenDisposition::kNewWindow,
-                                /*renderer_initiated=*/true);
-  no_gesture.user_gesture = false;
-  EXPECT_FALSE(IsShiftClickOpen(no_gesture));
-
-  auto non_http = make_params(WindowOpenDisposition::kNewWindow,
-                              /*renderer_initiated=*/true);
-  non_http.url = GURL("chrome://settings");
-  EXPECT_FALSE(IsShiftClickOpen(non_http));
-}
-
 TEST(PeekUtilsTest, IsPeekableInitiator) {
   EXPECT_TRUE(IsPeekableInitiator(
       url::Origin::Create(GURL("https://example.com/page"))));

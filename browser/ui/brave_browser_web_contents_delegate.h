@@ -32,11 +32,6 @@ class BraveBrowserWebContentsDelegate : public BrowserWebContentsDelegate {
       const BraveBrowserWebContentsDelegate&) = delete;
   ~BraveBrowserWebContentsDelegate() override;
 
-  content::WebContents* OpenURLFromTab(
-      content::WebContents* source,
-      const content::OpenURLParams& params,
-      base::OnceCallback<void(content::NavigationHandle&)>
-          navigation_handle_callback) override;
   content::WebContents* AddNewContents(
       content::WebContents* source,
       std::unique_ptr<content::WebContents> new_contents,
@@ -46,6 +41,7 @@ class BraveBrowserWebContentsDelegate : public BrowserWebContentsDelegate {
       bool user_gesture,
       bool* was_blocked) override;
   void UpdateTargetURL(content::WebContents* source, const GURL& url) override;
+  void HandleDragEnded() override;
   void BeforeUnloadFired(content::WebContents* source,
                          bool proceed,
                          bool* proceed_to_fire_unload) override;

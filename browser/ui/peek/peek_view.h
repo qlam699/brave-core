@@ -31,7 +31,7 @@ class WebView;
 
 // Root view of the Peek widget. Dims the web contents area it covers and shows
 // a card hanging from the browser toolbar, with a small toolbar of its own and
-// the Peek web contents. Clicking outside the card dismisses Peek.
+// the Peek web contents. Clicks outside the card do nothing.
 //
 // The card is centered horizontally and its top stays attached to the toolbar.
 class PeekView : public views::View {
@@ -44,6 +44,8 @@ class PeekView : public views::View {
   class Delegate {
    public:
     virtual void OnPeekViewCloseRequested() = 0;
+    virtual void OnPeekViewOpenAsTabRequested() = 0;
+    virtual void OnPeekViewOpenInSplitViewRequested() = 0;
 
    protected:
     virtual ~Delegate() = default;
@@ -64,6 +66,9 @@ class PeekView : public views::View {
   // contents change.
   void UpdateToolbar();
 
+  // The split view button is hidden when the source tab is already split.
+  void SetSplitViewButtonVisible(bool visible);
+
   // Moves keyboard focus into the page.
   void FocusContents();
 
@@ -73,6 +78,12 @@ class PeekView : public views::View {
 
   views::View* card_for_testing() { return card_; }
   views::ImageButton* close_button_for_testing() { return close_button_; }
+  views::ImageButton* open_as_tab_button_for_testing() {
+    return open_as_tab_button_;
+  }
+  views::ImageButton* split_view_button_for_testing() {
+    return split_view_button_;
+  }
   views::Label* title_for_testing() { return title_; }
   views::Label* host_for_testing() { return host_; }
 
@@ -102,6 +113,8 @@ class PeekView : public views::View {
   raw_ptr<views::ImageView> favicon_ = nullptr;
   raw_ptr<views::Label> title_ = nullptr;
   raw_ptr<views::Label> host_ = nullptr;
+  raw_ptr<views::ImageButton> open_as_tab_button_ = nullptr;
+  raw_ptr<views::ImageButton> split_view_button_ = nullptr;
   raw_ptr<views::ImageButton> close_button_ = nullptr;
   raw_ptr<views::WebView> web_view_ = nullptr;
 };

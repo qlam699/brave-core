@@ -6,6 +6,10 @@
 #include "brave/browser/ui/peek/peek_utils.h"
 
 #include "content/public/browser/page_navigator.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/site_instance.h"
+#include "content/public/common/referrer.h"
+#include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -22,10 +26,17 @@ bool IsPeekableInitiator(const url::Origin& origin) {
                               origin.scheme() == url::kHttpsScheme);
 }
 
-bool IsShiftClickOpen(const content::OpenURLParams& params) {
-  return params.disposition == WindowOpenDisposition::kNewWindow &&
-         params.is_renderer_initiated && params.user_gesture &&
-         IsPeekableURL(params.url);
+content::OpenURLParams MakeOpenParams(content::RenderFrameHost& source_frame,
+                                      const GURL& url) {
+  content::OpenURLParams params(
+      url, content::Referrer(), WindowOpenDisposition::kCurrentTab,
+      ui::PAGE_TRANSITION_LINK, /*is_renderer_initiated=*/true);
+  params.initiator_origin = source_frame.GetLastCommittedOrigin();
+  params.initiator_navigation_state =
+      source_frame.GetCurrentInitiatorNavigationState();
+  params.source_site_instance = source_frame.GetSiteInstance();
+  params.user_gesture = true;
+  return params;
 }
 
 bool CanOpenInPeek(const content::OpenURLParams& params) {

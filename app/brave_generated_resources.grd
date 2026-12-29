@@ -873,6 +873,15 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
         <message name="IDS_PEEK_ACCESSIBLE_NAME" desc="The accessible name of the floating preview shown over the current tab. &quot;Peek&quot; is the name of this browser feature.">
           Peek preview of a Link
         </message>
+        <message name="IDS_PEEK_OPEN_AS_TAB" desc="Tooltip of the button that moves the page shown in Peek into a new tab.">
+          Open as tab
+        </message>
+        <message name="IDS_PEEK_OPEN_IN_SPLIT_VIEW" desc="Tooltip of the button that shows the page in Peek side by side with the current tab.">
+          Open in split view
+        </message>
+        <message name="IDS_PEEK_DROP_ZONE" desc="Text of the target shown in the middle of the page while the user drags a link. Dropping the link there shows it in a floating preview.">
+          Drop link here to preview
+        </message>
       </if>
 
       <!-- Brave Ads -->
