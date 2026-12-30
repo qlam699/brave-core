@@ -14,6 +14,7 @@
 #include "brave/browser/misc_metrics/profile_misc_metrics_service.h"
 #include "brave/browser/misc_metrics/profile_misc_metrics_service_factory.h"
 #include "brave/browser/serp_metrics/serp_metrics_service_factory.h"
+#include "brave/browser/ui/layout/canvas_snapshot_store.h"
 #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
 #include "brave/components/brave_news/common/buildflags/buildflags.h"
 #include "brave/components/containers/buildflags/buildflags.h"
@@ -199,6 +200,14 @@ void BraveBrowsingDataRemoverDelegate::RemoveEmbedderData(
   if (remove_mask & chrome_browsing_data_remover::DATA_TYPE_CONTENT_SETTINGS) {
     ClearShieldsSettings(delete_begin, delete_end);
   }
+
+#if !BUILDFLAG(IS_ANDROID)
+  // Page images kept for the canvas layout.
+  if (remove_mask & (chrome_browsing_data_remover::DATA_TYPE_HISTORY |
+                     content::BrowsingDataRemover::DATA_TYPE_CACHE)) {
+    ninja_layout::snapshot_store::DeleteAll(profile_->GetPath());
+  }
+#endif  // !BUILDFLAG(IS_ANDROID)
 
   if (remove_mask & chrome_browsing_data_remover::DATA_TYPE_HISTORY) {
 #if BUILDFLAG(ENABLE_BRAVE_NEWS)

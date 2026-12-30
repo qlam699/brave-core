@@ -15,6 +15,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "brave/browser/ui/containers/container_model.h"
+#include "brave/browser/ui/layout/tab_position.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
 #include "brave/browser/ui/tabs/public/pinned_tab_reset_utils.h"
@@ -319,6 +320,11 @@ views::BubbleBorder::Arrow BraveTab::GetAnchorPosition() const {
           controller()->GetBrowserWindowInterface());
       vtc && vtc->ShouldShowBraveVerticalTabs()) {
     return views::BubbleBorder::Arrow::LEFT_TOP;
+  }
+
+  if (ninja_layout::IsTabStripAtBottom(
+          controller()->GetBrowserWindowInterface())) {
+    return views::BubbleBorder::Arrow::BOTTOM_LEFT;
   }
 
   return Tab::GetAnchorPosition();

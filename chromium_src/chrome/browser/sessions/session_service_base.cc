@@ -15,6 +15,16 @@
 #include "components/sessions/core/session_service_commands.h"
 #include "url/gurl.h"
 
+class BrowserWindowInterface;
+
+namespace ninja_layout {
+
+void AppendSessionCommands(
+    BrowserWindowInterface* browser,
+    sessions::CommandStorageManager* command_storage_manager);
+
+}  // namespace ninja_layout
+
 namespace pinned_tab_reset {
 
 std::optional<GURL> GetPinnedUrl(const content::WebContents* contents);
@@ -80,6 +90,11 @@ void BuildCommandsForTabs(
   for (const auto* tab : *tab_strip_model) {
     BuildCommandsForTreeTab(tab, command_storage_manager);
     BuildCommandsForPinnedTabUrl(tab, command_storage_manager);
+  }
+  if (!tab_strip_model->empty()) {
+    ninja_layout::AppendSessionCommands(
+        tab_strip_model->GetTabAtIndex(0)->GetBrowserWindowInterface(),
+        command_storage_manager);
   }
 }
 

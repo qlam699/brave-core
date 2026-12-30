@@ -120,6 +120,13 @@ class BraveBrowserViewTabbedLayoutImpl : public BrowserViewTabbedLayoutImpl {
       BrowserViewLayoutDelegate::WindowState window_state);
 
  private:
+  // The horizontal tab strip is at the bottom of the window (D20).
+  bool IsTabStripAtBottom() const;
+  bool IsCanvasLayout() const;
+  // Stops upstream from laying the strip out at the top. Implemented in the
+  // chromium_src shadow, where `TransientLayoutData` is visible.
+  void TakeTabStripOutOfTopLayout();
+
   void CalculateBraveVerticalTabStripLayout(
       ProposedLayout& layout,
       const BrowserLayoutParams& params) const;

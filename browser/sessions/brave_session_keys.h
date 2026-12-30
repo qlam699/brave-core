@@ -26,4 +26,13 @@ inline constexpr char kBraveTreeNodeCollapsedKey[] =
 // The URL a pinned tab is reset to. An empty string means the tab has none.
 inline constexpr char kBravePinnedTabUrlKey[] = "brave_pinned_tab_url";
 
+// Window extra data: the window's layout, see ninja_layout::LayoutMode.
+inline constexpr char kBraveWindowLayoutKey[] = "brave_window_layout";
+
+// Window extra data: pan and zoom of the canvas layout.
+inline constexpr char kBraveCanvasViewportKey[] = "brave_canvas_viewport";
+
+// Tab extra data: the tab's canvas card, see ninja_layout::CardState.
+inline constexpr char kBraveCanvasCardKey[] = "brave_canvas_card";
+
 #endif  // BRAVE_BROWSER_SESSIONS_BRAVE_SESSION_KEYS_H_

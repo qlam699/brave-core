@@ -138,6 +138,35 @@ Peek (`brave/browser/ui/peek/`), now enabled by default:
 - "Open as tab" and "Open in split view" move the loaded page without reload.
 - One Peek per tab, kept while another tab is active.
 
+## D20: layout system
+
+User request + AskUserQuestion answers, 2026-12-29. L1 (framework), L2
+(tabs layout) and L3 (canvas) are built; tasks and status are in `TASKS.md`.
+
+User decisions:
+
+- Layouts are remembered per window. No Spaces; use tab groups.
+- A stack is a Brave tab group. Auto-groups (D17) are ordinary stacks.
+- Canvas cards are snapshots; opening one shows the live page.
+- The Sidebar layout is dropped, so there are two layouts: Tabs and Canvas.
+- Windows first.
+- Shortcuts: Alt+Shift+1 (Tabs), Alt+Shift+2 (Canvas).
+- Order: framework, then Tabs, then Canvas.
+- Canvas snapshots are kept across restarts (page images stored in the
+  profile).
+
+Agent choices, open to change: Tabs as the default,
+tab position is profile-wide, morph animation comes last, no nested stacks.
+
+L3 agent choices, open to change:
+
+- An expanded stack lays its members out in a grid that moves as one.
+- A card image is deleted when the user closes the tab, not when the window
+  closes, so a reopened closed tab shows a placeholder until visited.
+- Card images are JPEG, capped at 100 MB (oldest dropped). "Clear browsing
+  data" (history or cache) deletes the files, not the copies in memory.
+- Esc on an open card stops a loading page first.
+
 ## Not decided yet
 
 | ID | Topic | Notes |
@@ -145,7 +174,6 @@ Peek (`brave/browser/ui/peek/`), now enabled by default:
 | N1 | Default website-panel URL | Plan says "one item with a configurable URL". Default URL is unset. |
 | N4 | P3A disable mechanism | No compile-out GN arg verified. Pref/policy exist. |
 | N5 | Compact toolbar exact control set | Layout/visibility change only; exact hidden buttons unset. |
-
 ## How to record a new decision
 
 Add a row with date, ID, decision, and source (user message or code fact).

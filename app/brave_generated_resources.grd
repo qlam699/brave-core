@@ -232,6 +232,24 @@
           Copy clean link
         </message>
       </if>
+      <message name="IDS_BRAVE_LAYOUT_SUBMENU" desc="The app menu submenu for choosing the window layout">
+        View
+      </message>
+      <message name="IDS_BRAVE_TAB_POSITION_SUBMENU" desc="The app menu submenu for choosing which side of the window the tabs are on">
+        Tab position
+      </message>
+      <message name="IDS_BRAVE_CANVAS_SHOW_ALL" desc="Button in the canvas layout that zooms so that every card is visible">
+        Show all
+      </message>
+      <message name="IDS_BRAVE_CANVAS_ACTUAL_SIZE" desc="Button in the canvas layout that sets the zoom to 100%">
+        100%
+      </message>
+      <message name="IDS_BRAVE_CANVAS_UNTITLED_STACK" desc="Title of a card in the canvas layout standing for a tab group that has no name">
+        Stack
+      </message>
+      <message name="IDS_BRAVE_CANVAS_ACCESSIBLE_NAME" desc="Accessible name of the canvas layout area">
+        Canvas
+      </message>
       <message name="IDS_SHOW_BRAVE_SYNC" desc="The show brave sync menu in the app menu">
         Sync
       </message>

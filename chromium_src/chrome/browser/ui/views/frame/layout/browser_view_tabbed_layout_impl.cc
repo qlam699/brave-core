@@ -45,6 +45,10 @@ BraveBrowserViewTabbedLayoutImpl::CalculateSeparatorInfo() const {
   return info;
 }
 
+void BraveBrowserViewTabbedLayoutImpl::TakeTabStripOutOfTopLayout() {
+  layout_data_->tab_strip_type = BrowserViewLayoutDelegate::TabStripType::kNone;
+}
+
 bool BraveBrowserViewTabbedLayoutImpl::GetTopContainerSeparatorForTesting()
     const {
   return CalculateSeparatorInfo().top_container_separator;

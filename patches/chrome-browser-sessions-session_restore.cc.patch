@@ -1,8 +1,16 @@
 diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
-index dc66f4031d827e3f3b53fa38bd73bc37ab9f9a00..6201fe56cfc8f95ae85012583bac266f2a602f5d 100644
+index dc66f4031d827e3f3b53fa38bd73bc37ab9f9a00..dfb42d413852d163a64ceb9db790ebde47b98090 100644
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
-@@ -1470,7 +1470,7 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1429,6 +1429,7 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+         waap::CreateBrowserWindowAndRecordCreationSource(
+             std::move(params), waap::NewWindowCreationSource::kSessionRestore);
+     g_is_any_session_restored = true;
++    ninja_layout::RestoreFromWindowExtraData(browser_window, extra_data);
+     return browser_window;
+   }
+ 
+@@ -1470,7 +1471,7 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
                         : ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
        params.tabstrip_add_types = add_types;
        is_first_tab = false;

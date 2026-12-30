@@ -41,6 +41,10 @@ source_set("browsing_data") {
     "//content/public/browser",
   ]
 
+  if (!is_android) {
+    deps += [ "//brave/browser/ui/layout:canvas_snapshot_store" ]
+  }
+
   if (enable_ai_chat) {
     deps += [
       "//brave/browser/ai_chat",

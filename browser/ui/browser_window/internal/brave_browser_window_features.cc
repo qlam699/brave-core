@@ -13,6 +13,8 @@
 #include "base/functional/bind.h"
 #include "base/types/to_address.h"
 #include "base/unguessable_token.h"
+#include "brave/browser/ui/brave_ui_features.h"
+#include "brave/browser/ui/layout/window_layout_controller.h"
 #include "brave/browser/ui/peek/buildflags/buildflags.h"
 #include "brave/browser/ui/screenshot/screenshot_controller.h"
 #include "brave/browser/ui/sidebar/sidebar_controller.h"
@@ -129,6 +131,12 @@ void BraveBrowserWindowFeatures::Init() {
     domain_tab_group_controller_ =
         GetUserDataFactory().CreateInstance<DomainTabGroupController>(
             *browser_, *browser_);
+    if (base::FeatureList::IsEnabled(features::kNinjaLayouts)) {
+      window_layout_controller_ =
+          GetUserDataFactory()
+              .CreateInstance<ninja_layout::WindowLayoutController>(*browser_,
+                                                                    *browser_);
+    }
   }
 
   before_unload_ignore_controller_ =
@@ -273,6 +281,7 @@ void BraveBrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
   shields_help_bubble_controller_.reset();
   tab_cycling_controller_.reset();
   domain_tab_group_controller_.reset();
+  window_layout_controller_.reset();
 #if BUILDFLAG(ENABLE_PEEK)
   peek_controller_.reset();
 #endif

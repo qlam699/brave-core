@@ -49,6 +49,12 @@ class BraveMultiContentsView : public MultiContentsView {
                            bool animate = false);
   bool IsWebPanelVisible() const;
 
+  // The canvas layout covers the main contents and hides their pages. The web
+  // panel stays on top.
+  void SetCanvasView(std::unique_ptr<views::View> canvas);
+  bool has_canvas_view() const { return !!canvas_view_; }
+  void SetCanvasVisible(bool visible);
+
   void SetWebPanelWidth(int width);
   void SetWebPanelOnLeft(bool left);
 
@@ -153,6 +159,8 @@ class BraveMultiContentsView : public MultiContentsView {
   // MultiContentsView:
   views::ProposedLayout CalculateProposedLayout(
       const views::SizeBounds& size_bounds) const override;
+  views::ProposedLayout CalculateContentsAndWebPanelLayout(
+      const views::SizeBounds& size_bounds) const;
   void ResetResizeArea() override;
   void UpdateContentsBorderAndOverlay() override;
   void OnWebContentsFocused(views::WebView* web_view) override;
@@ -186,6 +194,9 @@ class BraveMultiContentsView : public MultiContentsView {
     return std::vector<ContentsContainerView*>(
         contents_container_views_.begin(), contents_container_views_.end());
   }
+
+  // Created the first time the canvas layout is shown.
+  raw_ptr<views::View> canvas_view_ = nullptr;
 
   int web_panel_width_ = 0;
 

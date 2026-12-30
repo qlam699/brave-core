@@ -1,7 +1,16 @@
 diff --git a/chrome/browser/ui/views/tabs/tab_group_header.h b/chrome/browser/ui/views/tabs/tab_group_header.h
-index 1567efadc1297fad96f264c0193f3391cf6bea53..b0dca137099decb958fbb7e6066f55f443bec465 100644
+index 1567efadc1297fad96f264c0193f3391cf6bea53..99f668495fcdb75cdd9bc549b2e67ff9a50f8083 100644
 --- a/chrome/browser/ui/views/tabs/tab_group_header.h
 +++ b/chrome/browser/ui/views/tabs/tab_group_header.h
+@@ -90,7 +90,7 @@ class TabGroupHeader : public TabSlotView,
+   views::BubbleAnchor GetAnchor() override;
+   views::BubbleBorder::Arrow GetAnchorPosition() const override;
+ 
+-  void OnGroupContentsChanged();
++  virtual void OnGroupContentsChanged();
+ 
+   // views::ContextMenuController:
+   void ShowContextMenuForViewImpl(
 @@ -110,7 +110,7 @@ class TabGroupHeader : public TabSlotView,
    // for our group.
    // TODO(crbug.com/372296676): Make TabGroupHeader observe the group for

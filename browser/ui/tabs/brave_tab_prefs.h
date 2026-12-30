@@ -47,6 +47,13 @@ inline constexpr char kMiddleClickCloseTabEnabled[] =
 // automatically, regardless of their container. Groups the user created are
 // left alone.
 // Favicon size in DIP of tabs while the vertical tab strip is collapsed.
+// Puts the horizontal tab strip at the bottom of the window (D20).
+inline constexpr char kHorizontalTabsAtBottom[] =
+    "brave.tabs.horizontal_tabs_at_bottom";
+
+// The layout a new window starts with (D20).
+inline constexpr char kLastUsedWindowLayout[] = "brave.ninja_layout.last_used";
+
 inline constexpr char kVerticalTabsCollapsedIconSize[] =
     "brave.tabs.vertical_tabs_collapsed_icon_size";
 

@@ -20,6 +20,9 @@ BASE_DECLARE_FEATURE(kBraveWorkaroundNewWindowFlash);
 
 BASE_DECLARE_FEATURE(kForcePopupToBeOpenedAsTab);
 
+// Per-window Tabs / Canvas layouts (D20).
+BASE_DECLARE_FEATURE(kNinjaLayouts);
+
 }  // namespace features
 
 #endif  // BRAVE_BROWSER_UI_BRAVE_UI_FEATURES_H_

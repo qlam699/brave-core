@@ -9,6 +9,11 @@ substitutions:
       class_name: TabGroupHeader
       method_name: VisualsChanged
 
+  - description: 'Make OnGroupContentsChanged virtual'
+    make_virtual:
+      class_name: TabGroupHeader
+      method_name: OnGroupContentsChanged
+
   - description: 'Make GetDesiredWidth virtual'
     make_virtual:
       class_name: TabGroupHeader

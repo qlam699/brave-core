@@ -33,6 +33,8 @@ void RegisterBraveProfilePrefs(PrefRegistrySimple* registry) {
     registry->RegisterBooleanPref(
         prefs::kVerticalTabsHideCompletelyWhenCollapsed, false);
   }
+  registry->RegisterBooleanPref(kHorizontalTabsAtBottom, false);
+  registry->RegisterStringPref(kLastUsedWindowLayout, "tabs");
   registry->RegisterBooleanPref(prefs::kVerticalTabsCollapsed, false);
   registry->RegisterBooleanPref(prefs::kVerticalTabsExpandedStatePerWindow,
                                 false);

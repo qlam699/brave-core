@@ -53,6 +53,8 @@ item's own container mark.
 
 ## Current next action
 
+Layout system (D20): L0 to L3 are done, start at L4 when asked.
+
 Website items open as independent, persistent, resizable overlay web panels
 (like MS Edge sidebar): each sidebar item keeps its own live `WebContents`
 in its stored container, switching between sidebar items hides the previous
@@ -86,9 +88,9 @@ Reuse `SidebarContainerView` / `SidebarController`. Do not write a new sidebar.
 
 | ID | Task | Status |
 | --- | --- | --- |
-| 2.1 | Use Brave vertical tabs via `kBraveVerticalTabsEnabled` | todo |
-| 2.2 | Keep `TabStripModel` as the only tab state | todo |
-| 2.3 | Do not also drive upstream `kVerticalTabsEnabled` as a second backend | todo |
+| 2.1 | Use Brave vertical tabs via `kBraveVerticalTabsEnabled` | done — covered by L2.1: Left and Right in View → Tab position set `kBraveVerticalTabsEnabled`. |
+| 2.2 | Keep `TabStripModel` as the only tab state | done — no new tab state. |
+| 2.3 | Do not also drive upstream `kVerticalTabsEnabled` as a second backend | done — upstream `kVerticalTabsEnabled` is not driven. |
 | 2.4 | Configurable icon size for collapsed vertical tabs (D18) | done — built on 2026-12-28. Screenshots with temporary profiles: sizes 16 and 24 laid out correctly, the new-tab `+` stayed centered under the icons, and choosing "Extra large" in Settings resized the open window at once. Not checked: hover-expanded strip, pinned tabs, the audio icon (it is not enlarged), RTL. Fixed on 2026-12-28: titles drifted right on every hover relayout in the floating strip; built, hover-expanded view not yet visually confirmed. No tests added; `brave_browser_tests.exe` is still absent. |
 
 ## Phase 3 — one website panel
@@ -147,6 +149,156 @@ Depends on D2.
 | 7.2 | Keep AI Chat (Leo) and Sync compiled in (D14) | done — `enable_ai_chat` and Brave Sync left enabled. Live check on 2026-12-27: Leo icon appears on toolbar/sidebar and Settings shows both `Leo` and `Sync` (`brave://settings/braveSync`). |
 | 7.3 | Disable P3A only after verifying a supported mechanism | todo |
 | 7.4 | Do not use `is_brave_origin_branded` | done — `is_brave_origin_branded` remains `false`. |
+
+## Layout system (D20) — L3 done, L4 next
+
+Two layouts per window, inspired by https://parkweb.co/ : **Tabs** and
+**Canvas**. The Sidebar layout from the original request was dropped by the
+user. Spaces are not built; tab groups serve as stacks.
+
+Order: L0 → L1 → L2 → L3 → L4. Each phase ends with a working build.
+
+### Scope rules for every phase
+
+- `TabStripModel` stays the only tab state (R2). Card order follows tab order;
+  moving a card never moves a tab.
+- A stack is a tab group, one level deep. Groups made by auto-grouping (D17)
+  are ordinary stacks.
+- Layout belongs to the window. New windows take the last layout used.
+- Only normal tabbed windows get layouts. Private windows can switch layouts
+  but write nothing to disk.
+- Web-panel tabs (`WebPanelMarker`) never appear as cards. The sidebar web
+  panel and Peek work in both layouts.
+- Switching layouts must not reload, reorder, regroup or close any tab.
+- New UI lives under `brave/browser/ui/`, behind one `base::Feature`.
+
+### L0 — spikes (done 2026-12-29)
+
+| ID | Task | Status |
+| --- | --- | --- |
+| L0.1 | Card image source | done (source reading) — do not use `ThumbnailImage`. See findings. |
+| L0.2 | Session restore of groups and extra data | done (source reading) — group ids change on restore. See findings. |
+| L0.3 | Shortcuts | done (source reading) — Ctrl+Alt+digit cannot be used as a default. See findings. |
+| L0.4 | Bottom tab strip prototype | done — built and screenshotted. See findings. |
+
+Findings:
+
+- **Card images (L0.1).** `ThumbnailImage` is hover-card sized (16:9 at the
+  standard tab width, scaled by at least 1.5), too small for a zoomable card
+  (estimate, not viewed). It captures continuously only while observed, and
+  observing calls `LoadIfNecessary()`, which would load every restored tab.
+  Instead take our own `CopyFromSurfaceSecure()` copy at card size when a tab
+  is left (same moment as `TabStripModel`'s
+  `CaptureThumbnailOnTabBackgrounded()`), and when the canvas opens for the
+  active tab. A tab never shown keeps a placeholder or its cached image.
+- **Groups (L0.2).** `session_restore.cc` gives every restored group a new
+  `TabGroupId`. Do not key saved data by group id.
+- **Extra data (L0.2).** Values written with `AddTabExtraData` /
+  `AddWindowExtraData` are dropped when the session file is rebuilt unless
+  they are written again there: extend `BuildCommandsForTabs()` in
+  `chromium_src/chrome/browser/sessions/session_service_base.cc`. Reading back
+  needs `MaybeRestoreBraveExtraData()` (restore), and closed tabs need
+  `MaybePopulateBraveExtraData()`. Brave has no hook yet for window data,
+  neither on restore nor for closed windows.
+- **Shortcuts (L0.3).** `accelerator_table.cc` DCHECKs against Ctrl+Alt on
+  Windows ("reserved by Windows"): it is AltGr on many keyboards. No
+  Shift+digit shortcut exists in the Chromium or Brave tables, so
+  Alt+Shift+1 / 2 look free. Not checked against user-remapped or system
+  shortcuts.
+- **Bottom strip (L0.4).** Works without new upstream patches. Prototype
+  behind `--ninja-tabs-bottom` in `BraveBrowserViewTabbedLayoutImpl`: reserve
+  the height in `DoPreLayoutComputations`, set upstream's strip type to
+  `kNone` so the toolbar takes the caption-button row, then place the strip.
+  The strip needs its own background (nothing paints the window bottom).
+  Screenshot with two tabs: strip, page, sidebar rail and window buttons laid
+  out correctly. **Not checked:** clicks, drag to reorder or tear off, menus,
+  hover cards, window dragging by the toolbar, maximize, dark theme,
+  inactive-window color, tab groups.
+
+The first launch after a relink can take over two minutes to show a window on
+this machine.
+
+### L1 — layout framework and persistence
+
+| ID | Task | Status |
+| --- | --- | --- |
+| L1.1 | Per-window layout controller with `Tabs` (default) and `Canvas`, leaving room for more. Canvas is an empty placeholder until L3. | done — `brave/browser/ui/layout/`, feature `kNinjaLayouts` (on by default). |
+| L1.2 | Persist: window layout in session window extra data (needs new restore and rebuild hooks, see L0.2); last-used layout in a profile pref. | done — see checks below. The closed-window hook is not verified. |
+| L1.3 | "View" submenu in the app (☰) menu, plus commands for Tabs and Canvas, remappable in Brave's shortcut settings. Default keys: Alt+Shift+1 (Tabs) and Alt+Shift+2 (Canvas). | done — menu and default keys checked; the shortcut settings page was not opened. |
+
+Done when two windows keep different layouts across a restart.
+
+Checked on 2026-12-29 (build, temporary profiles): the View submenu shows both
+items and their keys; Canvas hides the page and leaves tab strip, toolbar and
+sidebar; after a restart with `--restore-last-session` one window stayed Canvas
+and one stayed Tabs; a new window took the last layout used; real Alt+Shift+1
+and 2 input switched both ways and the page came back; a new tab kept Canvas.
+
+**Not checked:** private windows, reopening a closed multi-tab window, the web
+panel and split view while in Canvas, clicks on the placeholder, the shortcut
+settings page. No tests written; `brave_browser_tests.exe` is absent.
+
+### L2 — Tabs layout
+
+| ID | Task | Status |
+| --- | --- | --- |
+| L2.1 | Tab position: Top (default), Bottom, Left, Right. Left and Right use Brave vertical tabs, not upstream's; this covers Phase 2 tasks 2.1–2.3. Profile-wide. | done — ☰ → View → Tab position (`brave/browser/ui/layout/tab_position.*`). No new control in Settings. Bottom is off on macOS. |
+| L2.2 | Bottom tab strip as a setting, with its background following the frame; drag to reorder, drag out to a new window, hover cards, window dragging. | done — see checks below. The tab context menu was not opened. |
+| L2.3 | A collapsed group shows its name and tab count; click expands. | done — `BraveTabGroupHeader::ShowStackCount()`: "name (N)", or "N" for an untitled group. A long name is elided, not the count. |
+| L2.4 | Reorder by drag and middle-click close in all four positions. | done. |
+
+Checked on 2026-12-30 (build, temporary profiles, real mouse input): each
+position from the menu; drag to reorder and middle-click close in all four; in
+Bottom also expanding a stack, the hover card opening upward, dragging a tab out
+to a new window, moving the window by the toolbar and maximizing; the count on a
+collapsed stack with tabs on Top, Bottom and Right, updating when a tab was
+added; Bottom and the stack back after a restart.
+
+**Not checked:** tab and group context menus or the group editor at the bottom,
+dark theme, inactive-window color, fullscreen, the bookmarks bar, Canvas
+together with another tab position, private windows, Linux, RTL, a long group
+name, the collapsed vertical strip. No tests written or run.
+
+### L3 — Canvas layout
+
+A Views surface over the contents area (`views/layout/canvas_view`). Cards are
+page snapshots, not live pages; the tab strip is hidden. An address-bar or
+bookmark navigation while the canvas is shown opens that tab's card.
+
+| ID | Task | Status |
+| --- | --- | --- |
+| L3.1 | Unlimited 2D plane with one card per tab (snapshot taken as in L0.1, favicon, title). Placeholder card when there is no snapshot; opening the canvas must not load any tab. New tabs are placed without covering existing cards. | done — cards, snapshots, placeholders and placement of a new tab checked. Opening a tab with Ctrl+T in Canvas was not checked. |
+| L3.2 | Pan (drag empty space with middle button, or Space + drag; scroll) and zoom around the pointer (Ctrl + scroll, pinch), with a zoom limit, "100%" and "show all". | done — Ctrl+scroll zoom, scroll, middle-drag pan, "100%" and "show all" checked. Space+drag, Shift+scroll, pinch and the zoom limits not checked live. |
+| L3.3 | Drag cards to place them. Save positions per tab and viewport per window in session extra data, written when a gesture ends. | done — drag checked; positions, zoom and pan came back after a restart. |
+| L3.4 | Click selects, Ctrl+click adds, drag on empty space draws a rubber band, dragging a selected card moves the whole selection. | done — Ctrl+click, rubber band and group move checked. |
+| L3.5 | Double-click or Enter opens the card full-window as a normal live page. Esc returns to the canvas only if the page did not use the key; Alt+Shift+2 always returns. | done — double-click opens, Esc returns (checked). Enter and Alt+Shift+2 from an open card were not checked. |
+| L3.6 | Stacks: a group is one card with name and count; click expands it into its tab cards and collapses it again. The stack position is stored on its member tabs, because group ids change on restore. | done — stack card, expand and collapse checked. Members of an expanded stack sit in a grid and move with it; they cannot be placed one by one. |
+| L3.7 | Close a card (× and middle-click), and keep the canvas in step with tabs opened, closed, navigated or regrouped elsewhere. | built — middle-click close and a tab closed elsewhere checked; the × button and outside regroup/navigate not checked. Stack cards have no ×. |
+| L3.8 | Keep snapshots across restarts in a disk cache inside the profile, matched to tabs by an id in tab extra data. Never write for private windows. Delete an image when its tab is gone for good, and all of them on "Clear browsing data". Cap the cache size and do disk work off the UI thread. | built — images came back after a restart and are deleted when the tab is closed. "Clear browsing data", the size cap and private windows not checked. |
+
+Done when positions, zoom, pan, stacks and card images come back after a
+restart.
+
+### L4 — morph animation
+
+| ID | Task | Status |
+| --- | --- | --- |
+| L4.1 | Switching layouts animates each snapshot between its tab position and its card position (under 300 ms). | todo |
+| L4.2 | Same motion for opening a card and returning to the canvas. | todo |
+| L4.3 | Instant switch when the system asks for reduced motion. Check frame rate with 50+ tabs. | todo |
+
+### Verification
+
+- Unit tests for the parts without UI: canvas transforms, hit-testing,
+  rubber-band selection, card placement, saved-state parsing.
+- Live checks with real mouse and keyboard input, not DevTools clicks.
+- `brave_browser_tests.exe` has been absent so far; say so if tests are not
+  run.
+
+### Not in this plan
+
+Sidebar layout, Spaces, nested stacks, live pages on the canvas, macOS menu
+and shortcuts.
 
 ## Later, after MVP
 

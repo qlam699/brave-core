@@ -207,6 +207,25 @@ BraveBrowserViewTabbedLayoutImpl::CalculateProposedLayout(
     }
   }
 
+  if (IsCanvasLayout()) {
+    if (auto* strip_layout =
+            layout.GetLayoutFor(views().horizontal_tab_strip_region_view)) {
+      strip_layout->visibility = false;
+    }
+  } else if (IsTabStripAtBottom()) {
+    auto* strip_layout =
+        layout.GetLayoutFor(views().horizontal_tab_strip_region_view);
+    CHECK(strip_layout);
+    // `params` is the full client area; `DoPreLayoutComputations` reserved
+    // the strip's height at its bottom.
+    const gfx::Rect& area = params.visual_client_area;
+    const int height =
+        views().horizontal_tab_strip_region_view->GetPreferredSize().height();
+    strip_layout->bounds =
+        gfx::Rect(area.x(), area.bottom() - height, area.width(), height);
+    strip_layout->visibility = true;
+  }
+
   // Retrieve contents container proposed bounds.
   auto* contents_layout = layout.GetLayoutFor(views().multi_contents_view);
   CHECK(contents_layout);
@@ -408,7 +427,37 @@ void BraveBrowserViewTabbedLayoutImpl::DoPreLayoutComputations(
         views().focus_mode_title_bar->GetPreferredSize().height());
   }
 
+  const bool tab_strip_at_bottom = IsTabStripAtBottom();
+  if (tab_strip_at_bottom) {
+    browser_params.visual_client_area.Inset(gfx::Insets::TLBR(
+        0, 0,
+        views().horizontal_tab_strip_region_view->GetPreferredSize().height(),
+        0));
+  }
+
   BrowserViewTabbedLayoutImpl::DoPreLayoutComputations(browser_params);
+
+  if (tab_strip_at_bottom || IsCanvasLayout()) {
+    TakeTabStripOutOfTopLayout();
+  }
+}
+
+bool BraveBrowserViewTabbedLayoutImpl::IsCanvasLayout() const {
+  const auto* browser_view =
+      views::AsViewClass<BraveBrowserView>(views().browser_view);
+  return browser_view && browser_view->IsCanvasLayout() &&
+         IsParentedTo(views().horizontal_tab_strip_region_view,
+                      views().browser_view);
+}
+
+bool BraveBrowserViewTabbedLayoutImpl::IsTabStripAtBottom() const {
+  const auto* browser_view =
+      views::AsViewClass<BraveBrowserView>(views().browser_view);
+  return browser_view && browser_view->IsTabStripAtBottom() &&
+         !browser_view->IsCanvasLayout() &&
+         delegate().GetTabStripType() == TabStripType::kHorizontal &&
+         IsParentedTo(views().horizontal_tab_strip_region_view,
+                      views().browser_view);
 }
 
 void BraveBrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(

@@ -13,3 +13,16 @@ substitutions:
       re_flags: [DOTALL]
       replace: |-
         \1\n  MaybePopulateBraveExtraData(*browser_, index, extra_data);
+  - description: Keep the window layout of a closed window
+    regex:
+      pattern: 'return data;'
+      replace: |-
+        ninja_layout::PopulateWindowExtraData(*browser_, data);
+          return data;
+  - description: Restore the window layout when reopening a closed window
+    regex:
+      pattern: 'return BrowserLiveTabContext::From(browser);'
+      replace: |-
+        ninja_layout::RestoreFromWindowExtraData(browser, extra_data);
+          return BrowserLiveTabContext::From(browser);
+

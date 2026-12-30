@@ -18,6 +18,11 @@ constexpr AcceleratorMapping kBraveAcceleratorMap[] = {
     {ui::VKEY_S, ui::EF_PLATFORM_ACCELERATOR | ui::EF_SHIFT_DOWN,
      IDC_SHARING_HUB_SCREENSHOT},
     {ui::VKEY_M, ui::EF_CONTROL_DOWN, IDC_TOGGLE_TAB_MUTE},
+#if !BUILDFLAG(IS_MAC)
+    // Alt+Shift+1 / 2: window layouts
+    {ui::VKEY_1, ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN, IDC_SHOW_TABS_LAYOUT},
+    {ui::VKEY_2, ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN, IDC_SHOW_CANVAS_LAYOUT},
+#endif
     // Ctrl+B(or Cmd+B)
     {ui::VKEY_B, ui::EF_PLATFORM_ACCELERATOR, IDC_TOGGLE_SIDEBAR},
     // Ctrl+Alt+T (Cmd+Alt+T on Mac)

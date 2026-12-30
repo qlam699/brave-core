@@ -51,6 +51,11 @@ bool ShouldWaitForFrameToPlaceBrowserView(
 #include <chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc>
 
 bool BrowserViewLayoutDelegateImpl::ShouldShowVerticalTabs() const {
+  // The canvas layout has no tab strip.
+  auto* brave_browser_view = BraveBrowserView::From(&browser_view());
+  if (brave_browser_view && brave_browser_view->IsCanvasLayout()) {
+    return false;
+  }
   return browser_view().browser() &&
          VerticalTabController::From(browser_view().browser())
              ->ShouldShowBraveVerticalTabs();

@@ -3,6 +3,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+#include <map>
+#include <string>
+
 #include "brave/components/containers/buildflags/buildflags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -13,6 +16,14 @@
 #if BUILDFLAG(ENABLE_CONTAINERS)
 #include "brave/browser/containers/container_specifier_utils.h"
 #endif  // BUILDFLAG(ENABLE_CONTAINERS)
+
+namespace ninja_layout {
+
+void RestoreFromWindowExtraData(
+    BrowserWindowInterface* browser,
+    const std::map<std::string, std::string>& extra_data);
+
+}  // namespace ninja_layout
 
 namespace {
 

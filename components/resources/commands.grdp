@@ -388,6 +388,24 @@
   <message name="IDS_IDC_SIDEBAR_TOGGLE_POSITION">
     Toggle sidebar position
   </message>
+  <message name="IDS_IDC_SHOW_TABS_LAYOUT" desc="Name of the command and menu item that switches the window to the tabs layout">
+    Tabs layout
+  </message>
+  <message name="IDS_IDC_SHOW_CANVAS_LAYOUT" desc="Name of the command and menu item that switches the window to the canvas layout">
+    Canvas layout
+  </message>
+  <message name="IDS_IDC_TAB_POSITION_TOP" desc="Name of the command and menu item that moves the tabs to the top of the window">
+    Tabs on top
+  </message>
+  <message name="IDS_IDC_TAB_POSITION_BOTTOM" desc="Name of the command and menu item that moves the tabs to the bottom of the window">
+    Tabs on bottom
+  </message>
+  <message name="IDS_IDC_TAB_POSITION_LEFT" desc="Name of the command and menu item that moves the tabs to the left of the window">
+    Tabs on left
+  </message>
+  <message name="IDS_IDC_TAB_POSITION_RIGHT" desc="Name of the command and menu item that moves the tabs to the right of the window">
+    Tabs on right
+  </message>
   <message name="IDS_IDC_TOGGLE_SIDEBAR">
     Toggle current side panel
   </message>

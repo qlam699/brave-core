@@ -38,6 +38,42 @@ right. `BraveBrowserView::UpdateSideBarHorizontalAlignment()` applies it to
 the sidebar and, when the web-panel feature is on, to
 `BraveMultiContentsView::SetWebPanelOnLeft()`.
 
+## Window layouts (D20)
+
+`ninja_layout::WindowLayoutController` (`brave/browser/ui/layout/`, one per
+normal window) owns the window's mode, `Tabs` or `Canvas`. It does not own tab
+state. `BraveBrowserView::UpdateWindowLayout()` applies the mode through
+`BraveMultiContentsView::SetCanvasVisible()`, which shows
+`CanvasView` and hides only the `ContentsWebView`s; upstream layout reads the containers' own visibility, so
+hiding the containers would not be undone.
+
+The mode is stored in session window extra data (`brave_window_layout`) and,
+except off the record, in the pref `brave.ninja_layout.last_used` for new
+windows. Window extra data needs its own hooks: rebuild
+(`session_service_base.cc`), restore (`session_restore.cc`) and closed windows
+(`browser_live_tab_context.cc`).
+
+Tab position is profile-wide: Left and Right are Brave vertical tabs, Bottom is
+`brave.tabs.horizontal_tabs_at_bottom`. For Bottom, the layout sets upstream's
+strip type to `kNone` so the toolbar takes the caption-button row, places the
+horizontal strip itself, and `BraveBrowserView` paints the strip's background.
+
+### Canvas
+
+`CanvasView` (`brave/browser/ui/views/layout/`) is one view that paints and
+hit-tests all cards from `TabStripModel`; web panel tabs are excluded. An open
+card is a flag on the controller: the mode stays `Canvas` while the page shows.
+
+- Geometry and serialization: `layout/canvas_model.*` (unit tests in
+  `ninja_layout_unittests`).
+- Per-tab state (random id, card position, stack position, image):
+  `CanvasTabData`, saved as tab extra data `brave_canvas_card`. Pan and zoom
+  are window extra data `brave_canvas_viewport`. Never key saved data by tab
+  group id; restore relabels groups.
+- Images are taken when a page is left, not when the canvas opens, so opening
+  it loads nothing. `canvas_snapshot_store.*` keeps them in
+  `<profile>/Canvas Snapshots/`, off the UI thread, never off the record.
+
 ## Sidebar
 
 Do not write a new sidebar. Reuse:

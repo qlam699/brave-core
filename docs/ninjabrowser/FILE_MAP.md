@@ -21,6 +21,14 @@ Open these files first. Paths are under `src/` unless noted.
 | Layout tests | `brave/browser/ui/views/frame/layout/brave_browser_view_tabbed_layout_impl_unittest.cc` |
 | Toolbar | `brave/browser/ui/views/toolbar/brave_toolbar_view.h` `.cc` |
 | Side panel button | `brave/browser/ui/views/toolbar/side_panel_button.cc` |
+| Window layout mode, session save/restore (D20) | `brave/browser/ui/layout/` |
+| Layout commands, menu, shortcuts | `brave/browser/ui/brave_browser_command_controller.cc`, `brave/browser/ui/toolbar/brave_app_menu_model.cc`, `brave/chromium_src/chrome/browser/ui/accelerator_table.cc` |
+| Canvas surface and input | `brave/browser/ui/views/layout/canvas_view.*`, hosted by `split_view/brave_multi_contents_view.cc` (`SetCanvasView`) |
+| Canvas geometry, saved state, unit tests | `brave/browser/ui/layout/canvas_model*`, `brave/browser/ui/layout/BUILD.gn` |
+| Canvas tab data and image files | `brave/browser/ui/layout/canvas_tab_data.*`, `canvas_snapshot_store.*`, `brave/browser/browsing_data/brave_browsing_data_remover_delegate.cc` |
+| Layout session hooks | `brave/chromium_src/chrome/browser/sessions/session_service_base.cc`, `session_restore.cc`, `brave/chromium_src/chrome/browser/ui/browser_live_tab_context.cc` and their `brave/rewrite/...yaml` |
+| Tab position pref helpers, bottom tab strip | `brave/browser/ui/layout/tab_position.*`, `brave_browser_view_tabbed_layout_impl.cc`, `brave_browser_view.cc` (`UpdateTabStripPosition`) |
+| Stack count on a collapsed group | `brave/browser/ui/views/tabs/brave_tab_group_header.cc`, `brave/rewrite/chrome/browser/ui/views/tabs/tab_group_header.h.yaml` |
 
 ## Sidebar
 

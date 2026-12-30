@@ -33,10 +33,12 @@
 #include "components/tabs/public/tab_interface.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/color/color_id.h"
 #include "ui/compositor/layer.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/views/background.h"
 #include "ui/views/controls/resize_area.h"
 #include "ui/views/controls/resize_area_delegate.h"
 #include "ui/views/layout/layout_provider.h"
@@ -419,7 +421,55 @@ void BraveMultiContentsView::UpdateContentsCornerRadii(
   UpdateContentsBorderAndOverlay();
 }
 
+void BraveMultiContentsView::SetCanvasView(
+    std::unique_ptr<views::View> canvas) {
+  CHECK(!canvas_view_);
+  canvas->SetVisible(false);
+  // Above the contents views, and below the web panel in child order.
+  const size_t index =
+      contents_container_view_for_web_panel_
+          ? GetIndexOf(contents_container_view_for_web_panel_).value()
+          : children().size();
+  canvas_view_ = AddChildViewAt(std::move(canvas), index);
+}
+
+void BraveMultiContentsView::SetCanvasVisible(bool visible) {
+  if (!canvas_view_) {
+    return;
+  }
+
+  canvas_view_->SetVisible(visible);
+  // Hide only the web views: the upstream layout reads the containers' own
+  // visibility, so hiding those would not be undone.
+  for (ContentsContainerView* container : contents_container_views_) {
+    container->contents_view()->SetVisible(!visible);
+  }
+  InvalidateLayout();
+
+  if (IsWebPanelVisible() && is_web_panel_active_) {
+    return;
+  }
+  if (visible) {
+    canvas_view_->RequestFocus();
+  } else {
+    GetActiveContentsView()->RequestFocus();
+  }
+}
+
 views::ProposedLayout BraveMultiContentsView::CalculateProposedLayout(
+    const views::SizeBounds& size_bounds) const {
+  views::ProposedLayout layouts =
+      CalculateContentsAndWebPanelLayout(size_bounds);
+  if (canvas_view_ && size_bounds.is_fully_bounded()) {
+    layouts.child_layouts.emplace_back(
+        canvas_view_.get(), canvas_view_->GetVisible(),
+        gfx::Rect(size_bounds.width().value(), size_bounds.height().value()));
+  }
+  return layouts;
+}
+
+views::ProposedLayout
+BraveMultiContentsView::CalculateContentsAndWebPanelLayout(
     const views::SizeBounds& size_bounds) const {
   if (!size_bounds.is_fully_bounded() ||
       !contents_container_view_for_web_panel_) {

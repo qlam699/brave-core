@@ -51,11 +51,15 @@ class BraveAppMenuModel : public AppMenuModel {
   void Build() override;
   void ExecuteCommand(int id, int event_flags) override;
   bool IsCommandIdEnabled(int id) const override;
+  bool IsCommandIdChecked(int id) const override;
 
   std::optional<size_t> GetProperItemIndex(std::vector<int> commands_to_check,
                                            bool insert_next) const;
 
   void BuildTabsAndWindowsSection();
+
+  // The "View" submenu that chooses the window layout.
+  void BuildLayoutSubMenu();
 
   // Leo(not yet added), Wallet, VPN and IPFS.
   void BuildBraveProductsSection();
@@ -81,6 +85,10 @@ class BraveAppMenuModel : public AppMenuModel {
   // We relocate some upstream items. Need to remove them before adding them
   // to another location.
   void RemoveUpstreamMenus();
+
+  // Declared first: the layout submenu points at it.
+  std::unique_ptr<ui::SimpleMenuModel> tab_position_sub_menu_model_;
+  std::unique_ptr<ui::SimpleMenuModel> layout_sub_menu_model_;
 
 #if defined(TOOLKIT_VIEWS)
   std::unique_ptr<ui::ButtonMenuItemModel> sidebar_show_option_model_;

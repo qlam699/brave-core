@@ -21,8 +21,11 @@
 #include "brave/app/brave_command_ids.h"
 #include "brave/browser/profiles/profile_util.h"
 #include "brave/browser/ui/brave_pages.h"
+#include "brave/browser/ui/brave_ui_features.h"
 #include "brave/browser/ui/browser_commands.h"
 #include "brave/browser/ui/focus_mode/focus_mode_utils.h"
+#include "brave/browser/ui/layout/tab_position.h"
+#include "brave/browser/ui/layout/window_layout_controller.h"
 #include "brave/browser/ui/screenshot/screenshot_controller.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
@@ -417,6 +420,20 @@ void BraveBrowserCommandController::InitBraveCommandState() {
   UpdateCommandEnabled(IDC_TOGGLE_VERTICAL_TABS, true);
   UpdateCommandEnabled(IDC_TOGGLE_VERTICAL_TABS_WINDOW_TITLE, true);
   UpdateCommandEnabled(IDC_TOGGLE_VERTICAL_TABS_EXPANDED, true);
+
+  const bool has_layouts =
+      base::FeatureList::IsEnabled(features::kNinjaLayouts) &&
+      browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
+  UpdateCommandEnabled(IDC_BRAVE_LAYOUT_SUBMENU, has_layouts);
+  UpdateCommandEnabled(IDC_SHOW_TABS_LAYOUT, has_layouts);
+  UpdateCommandEnabled(IDC_SHOW_CANVAS_LAYOUT, has_layouts);
+  // Moving the tab strip is not supported on macOS yet.
+  const bool has_tab_positions = has_layouts && !BUILDFLAG(IS_MAC);
+  for (int id : {IDC_BRAVE_TAB_POSITION_SUBMENU, IDC_TAB_POSITION_TOP,
+                 IDC_TAB_POSITION_BOTTOM, IDC_TAB_POSITION_LEFT,
+                 IDC_TAB_POSITION_RIGHT}) {
+    UpdateCommandEnabled(id, has_tab_positions);
+  }
 
 #if BUILDFLAG(ENABLE_BRAVE_NEWS)
   UpdateCommandEnabled(IDC_CONFIGURE_BRAVE_NEWS,
@@ -875,6 +892,35 @@ bool BraveBrowserCommandController::ExecuteBraveCommandWithDisposition(
       break;
     case IDC_SIDEBAR_TOGGLE_POSITION:
       brave::ToggleSidebarPosition(&*browser_);
+      break;
+    case IDC_SHOW_TABS_LAYOUT:
+    case IDC_SHOW_CANVAS_LAYOUT:
+      if (auto* layout = ninja_layout::WindowLayoutController::From(
+              base::to_address(browser_))) {
+        layout->SetMode(id == IDC_SHOW_CANVAS_LAYOUT
+                            ? ninja_layout::LayoutMode::kCanvas
+                            : ninja_layout::LayoutMode::kTabs);
+      }
+      break;
+    case IDC_TAB_POSITION_TOP:
+      ninja_layout::SetTabPosition(
+          *browser_->GetProfile()->GetOriginalProfile()->GetPrefs(),
+          ninja_layout::TabPosition::kTop);
+      break;
+    case IDC_TAB_POSITION_BOTTOM:
+      ninja_layout::SetTabPosition(
+          *browser_->GetProfile()->GetOriginalProfile()->GetPrefs(),
+          ninja_layout::TabPosition::kBottom);
+      break;
+    case IDC_TAB_POSITION_LEFT:
+      ninja_layout::SetTabPosition(
+          *browser_->GetProfile()->GetOriginalProfile()->GetPrefs(),
+          ninja_layout::TabPosition::kLeft);
+      break;
+    case IDC_TAB_POSITION_RIGHT:
+      ninja_layout::SetTabPosition(
+          *browser_->GetProfile()->GetOriginalProfile()->GetPrefs(),
+          ninja_layout::TabPosition::kRight);
       break;
     case IDC_TOGGLE_SIDEBAR:
       brave::ToggleSidebar(&*browser_);

@@ -27,6 +27,14 @@ void MaybeRestoreFromExtraData(
 
 }  // namespace pinned_tab_reset
 
+namespace ninja_layout {
+
+void RestoreTabExtraData(BrowserWindowInterface* browser,
+                         content::WebContents* contents,
+                         const std::map<std::string, std::string>& extra_data);
+
+}  // namespace ninja_layout
+
 namespace {
 
 #if BUILDFLAG(ENABLE_CONTAINERS)
@@ -61,6 +69,7 @@ content::WebContents* MaybeRestoreBraveExtraData(
   // Also restores the URL of a pinned tab.
   pinned_tab_reset::MaybeRestoreFromExtraData(browser, restored_web_contents,
                                               extra_data);
+  ninja_layout::RestoreTabExtraData(browser, restored_web_contents, extra_data);
   if (auto* tree_tab_session_manager = TreeTabSessionManager::From(browser)) {
     // tree tab session manager is only available when the browser is normal
     // browser.

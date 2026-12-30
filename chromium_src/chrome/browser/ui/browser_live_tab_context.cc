@@ -19,6 +19,19 @@ void MaybePopulateExtraData(BrowserWindowInterface& browser,
 
 }  // namespace pinned_tab_reset
 
+namespace ninja_layout {
+
+void PopulateWindowExtraData(BrowserWindowInterface& browser,
+                             std::map<std::string, std::string>& extra_data);
+void RestoreFromWindowExtraData(
+    BrowserWindowInterface* browser,
+    const std::map<std::string, std::string>& extra_data);
+void PopulateTabExtraData(BrowserWindowInterface& browser,
+                          int index,
+                          std::map<std::string, std::string>& extra_data);
+
+}  // namespace ninja_layout
+
 namespace {
 
 // Called from BrowserLiveTabContext::GetExtraDataForTab to record the tree-tab
@@ -30,6 +43,7 @@ void MaybePopulateBraveExtraData(
     int index,
     std::map<std::string, std::string>& extra_data) {
   pinned_tab_reset::MaybePopulateExtraData(browser, index, extra_data);
+  ninja_layout::PopulateTabExtraData(browser, index, extra_data);
 
   if (!base::FeatureList::IsEnabled(tabs::kBraveTreeTab)) {
     return;

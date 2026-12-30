@@ -8,6 +8,9 @@
 #include <algorithm>
 
 #include "base/check.h"
+#include "base/i18n/number_formatting.h"
+#include "base/strings/strcat.h"
+#include "brave/browser/ui/layout/tab_position.h"
 #include "brave/browser/ui/tabs/public/vertical_tab_controller.h"
 #include "brave/components/tabs/public/tree_tab_node.h"
 #include "brave/components/vector_icons/vector_icons.h"
@@ -16,9 +19,13 @@
 #include "chrome/browser/ui/views/tabs/tab_group_style_views.h"
 #include "chrome/browser/ui/views/tabs/tab_group_underline.h"
 #include "chrome/browser/ui/views/tabs/tab_slot_controller.h"
+#include "components/tabs/public/tab_group.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/text_elider.h"
+#include "ui/gfx/text_utils.h"
 #include "ui/views/bubble/bubble_border.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/image_view.h"
@@ -50,6 +57,7 @@ void BraveTabGroupHeader::AddedToWidget() {
 
 void BraveTabGroupHeader::VisualsChanged() {
   TabGroupHeader::VisualsChanged();
+  ShowStackCount();
   upstream_title_chip_width_ = title_chip_->width();
 
   if (ShouldShowVerticalTabs()) {
@@ -67,6 +75,45 @@ void BraveTabGroupHeader::VisualsChanged() {
         kLeoProductSyncIcon, color_utils::GetColorWithMaxContrast(color_),
         group_style_->GetSyncIconWidth()));
   }
+}
+
+void BraveTabGroupHeader::OnGroupContentsChanged() {
+  TabGroupHeader::OnGroupContentsChanged();
+  // The count follows the tabs in the group.
+  if (is_collapsed_) {
+    VisualsChanged();
+  }
+}
+
+void BraveTabGroupHeader::ShowStackCount() {
+  const TabGroup* tab_group =
+      tab_slot_controller_->GetTabGroup(group().value());
+  if (!is_collapsed_ || is_ephemeral_ || !tab_group) {
+    return;
+  }
+
+  const std::u16string count = base::FormatNumber(tab_group->tab_count());
+  if (group_title_.empty()) {
+    group_title_ = count;
+  } else {
+    const std::u16string suffix = base::StrCat({u" (", count, u")"});
+    // Elide the name rather than the count. Upstream gives the title half a
+    // tab; see TabGroupHeader::CreateHeaderWithTitle().
+    const int max_width = (tab_style_->GetStandardWidth(/*is_split=*/false) -
+                           tab_style_->GetTabOverlap()) /
+                              2 -
+                          gfx::GetStringWidth(suffix, title_->font_list());
+    group_title_ =
+        base::StrCat({gfx::ElideText(group_title_, title_->font_list(),
+                                     max_width, gfx::ELIDE_TAIL),
+                      suffix});
+  }
+
+  UpdateTitleView();
+  CreateHeaderWithTitle();
+  gfx::Rect clip_bounds = title_chip_->GetLocalBounds();
+  clip_bounds.Outset(1);
+  title_chip_->SetClipPath(SkPath::Rect(gfx::RectToSkRect(clip_bounds)));
 }
 
 int BraveTabGroupHeader::GetDesiredWidth() const {
@@ -134,6 +181,11 @@ TabNestingInfo BraveTabGroupHeader::GetTabNestingInfo() const {
 views::BubbleBorder::Arrow BraveTabGroupHeader::GetAnchorPosition() const {
   if (ShouldShowVerticalTabs()) {
     return views::BubbleBorder::Arrow::LEFT_TOP;
+  }
+
+  if (ninja_layout::IsTabStripAtBottom(
+          tab_slot_controller_->GetBrowserWindowInterface())) {
+    return views::BubbleBorder::Arrow::BOTTOM_LEFT;
   }
 
   return TabGroupHeader::GetAnchorPosition();

@@ -123,6 +123,7 @@ class BraveBrowserView : public BrowserView,
   bool UpdateToolbarSecurityState() override;
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override;
   ClientFrameElementInfo GetFrameElementInfo() const override;
+  bool HandleKeyboardEvent(const input::NativeWebKeyboardEvent& event) override;
 
   void OnImmersiveFullscreenExited() override;
   void OnImmersiveModeControllerDestroyed() override;
@@ -184,6 +185,11 @@ class BraveBrowserView : public BrowserView,
   // either panel is open. Wired as the side panel's visibility-changed
   // callback; BraveMultiContentsView forwards its web panel container's.
   void OnPanelVisibilityChanged();
+  void UpdateWindowLayout();
+  // The horizontal tab strip is at the bottom of this window (D20).
+  bool IsTabStripAtBottom() const;
+  // The window uses the canvas layout, whether or not a card is open.
+  bool IsCanvasLayout() const;
 
   SidebarContainerView* sidebar_container_view() {
     return sidebar_container_view_;
@@ -315,6 +321,8 @@ class BraveBrowserView : public BrowserView,
   void EnsureFindBarHostViewIsLastChild();
 
   void UpdateSideBarHorizontalAlignment();
+  // Relayouts and repaints after the tab position changed.
+  void UpdateTabStripPosition();
 
   std::unique_ptr<TabStripPlacementCoordinator> tab_strip_placement_;
   std::unique_ptr<views::Widget> vertical_tab_strip_widget_;
@@ -357,6 +365,7 @@ class BraveBrowserView : public BrowserView,
   base::CallbackListSubscription active_tab_will_discard_contents_subscription_;
   base::CallbackListSubscription active_tab_will_detach_subscription_;
   base::CallbackListSubscription side_panel_visible_subscription_;
+  base::CallbackListSubscription layout_mode_subscription_;
 
   base::WeakPtrFactory<BraveBrowserView> weak_ptr_{this};
 };

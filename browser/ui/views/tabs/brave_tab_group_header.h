@@ -26,6 +26,7 @@ class BraveTabGroupHeader : public TabGroupHeader {
   // TabGroupHeader:
   void AddedToWidget() override;
   void VisualsChanged() override;
+  void OnGroupContentsChanged() override;
   int GetDesiredWidth() const override;
   void Layout(PassKey) override;
   TabNestingInfo GetTabNestingInfo() const override;
@@ -33,6 +34,8 @@ class BraveTabGroupHeader : public TabGroupHeader {
 
  private:
   bool ShouldShowVerticalTabs() const;
+  // Adds the number of tabs to the title of a collapsed group (a "stack").
+  void ShowStackCount();
   void LayoutTitleChipForVerticalTabs();
 
   // |title_chip_|'s width as last computed by TabGroupHeader::VisualsChanged(),

@@ -25,6 +25,8 @@
 #include "brave/browser/ui/commands/accelerator_service_factory.h"
 #include "brave/browser/ui/focus_mode/focus_mode_features.h"
 #include "brave/browser/ui/focus_mode/focus_mode_utils.h"
+#include "brave/browser/ui/layout/tab_position.h"
+#include "brave/browser/ui/layout/window_layout_controller.h"
 #include "brave/browser/ui/page_info/features.h"
 #include "brave/browser/ui/sidebar/sidebar_controller.h"
 #include "brave/browser/ui/sidebar/sidebar_utils.h"
@@ -39,6 +41,7 @@
 #include "brave/browser/ui/views/frame/tab_strip_placement_coordinator.h"
 #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
 #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
+#include "brave/browser/ui/views/layout/canvas_view.h"
 #include "brave/browser/ui/views/location_bar/brave_location_bar_view.h"
 #include "brave/browser/ui/views/sidebar/sidebar_container_view.h"
 #include "brave/browser/ui/views/toolbar/bookmark_button.h"
@@ -102,10 +105,14 @@
 #include "ui/base/hit_test.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/color/color_id.h"
+#include "ui/color/color_provider.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
 #include "ui/events/event_observer.h"
+#include "ui/gfx/canvas.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/views/background.h"
 #include "ui/views/border.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/native/native_view_host.h"
@@ -114,6 +121,7 @@
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/window/non_client_view.h"
 
 #if BUILDFLAG(ENABLE_EXTENSIONS)
 #include "brave/browser/ui/views/brave_actions/brave_shields_action_view.h"
@@ -135,6 +143,16 @@ bool IsUnsupportedCommand(int command_id, BrowserWindowInterface* browser) {
              command_id,
              browser->GetType() == BrowserWindowInterface::Type::TYPE_POPUP);
 }
+
+// The window frame's color, following the window's active state.
+class FrameColorBackground : public views::Background {
+ public:
+  void Paint(gfx::Canvas* canvas, views::View* view) const override {
+    canvas->DrawColor(view->GetColorProvider()->GetColor(
+        view->GetWidget()->ShouldPaintAsActive() ? ui::kColorFrameActive
+                                                 : ui::kColorFrameInactive));
+  }
+};
 
 }  // namespace
 
@@ -273,6 +291,13 @@ BraveBrowserView::BraveBrowserView(BrowserWindowInterface* browser)
       base::BindRepeating(&BraveBrowserView::OnCompactModePrefChanged,
                           base::Unretained(this)));
 
+  if (auto* layout = ninja_layout::WindowLayoutController::From(browser)) {
+    layout_mode_subscription_ =
+        layout->AddModeChangedCallback(base::BindRepeating(
+            &BraveBrowserView::UpdateWindowLayout, base::Unretained(this)));
+    UpdateWindowLayout();
+  }
+
   pref_change_registrar_.Init(GetProfile()->GetPrefs());
 
   pref_change_registrar_.Add(
@@ -286,6 +311,10 @@ BraveBrowserView::BraveBrowserView(BrowserWindowInterface* browser)
 
   pref_change_registrar_.Add(
       prefs::kBraveVerticalTabsEnabled,
+      base::BindRepeating(&BraveBrowserView::OnPreferenceChanged,
+                          base::Unretained(this)));
+  pref_change_registrar_.Add(
+      brave_tabs::kHorizontalTabsAtBottom,
       base::BindRepeating(&BraveBrowserView::OnPreferenceChanged,
                           base::Unretained(this)));
 
@@ -378,6 +407,12 @@ void BraveBrowserView::OnCompactModePrefChanged() {
 void BraveBrowserView::OnPreferenceChanged(const std::string& pref_name) {
   if (pref_name == prefs::kBraveVerticalTabsEnabled) {
     UpdateTabSearchBubbleHost();
+    UpdateTabStripPosition();
+    return;
+  }
+
+  if (pref_name == brave_tabs::kHorizontalTabsAtBottom) {
+    UpdateTabStripPosition();
     return;
   }
 
@@ -413,6 +448,65 @@ void BraveBrowserView::UpdateSideBarHorizontalAlignment() {
   }
 
   DeprecatedLayoutImmediately();
+}
+
+void BraveBrowserView::UpdateWindowLayout() {
+  const auto* layout =
+      ninja_layout::WindowLayoutController::From(browser_.get());
+  CHECK(layout);
+  auto* multi_contents =
+      BraveMultiContentsView::From(multi_contents_view_.get());
+  if (layout->mode() == ninja_layout::LayoutMode::kCanvas &&
+      !multi_contents->has_canvas_view()) {
+    multi_contents->SetCanvasView(std::make_unique<CanvasView>(
+        browser_.get(),
+        ninja_layout::WindowLayoutController::From(browser_.get())));
+  }
+  multi_contents->SetCanvasVisible(layout->IsCanvasShown());
+  // The canvas layout has no tab strip.
+  UpdateTabStripPosition();
+}
+
+bool BraveBrowserView::HandleKeyboardEvent(
+    const input::NativeWebKeyboardEvent& event) {
+  // Escape returns to the canvas, unless the page used the key or it has to
+  // stop a load.
+  auto* contents = GetActiveWebContents();
+  if (event.windows_key_code == ui::VKEY_ESCAPE &&
+      event.GetType() == blink::WebInputEvent::Type::kRawKeyDown &&
+      !(event.GetModifiers() & blink::WebInputEvent::kKeyModifiers) &&
+      contents && !contents->IsLoading()) {
+    auto* layout = ninja_layout::WindowLayoutController::From(browser_.get());
+    if (layout && layout->CloseCard()) {
+      return true;
+    }
+  }
+  return BrowserView::HandleKeyboardEvent(event);
+}
+
+bool BraveBrowserView::IsCanvasLayout() const {
+  const auto* layout =
+      ninja_layout::WindowLayoutController::From(browser_.get());
+  return layout && layout->mode() == ninja_layout::LayoutMode::kCanvas;
+}
+
+bool BraveBrowserView::IsTabStripAtBottom() const {
+  return ninja_layout::IsTabStripAtBottom(browser_.get());
+}
+
+void BraveBrowserView::UpdateTabStripPosition() {
+  if (auto* strip = horizontal_tab_strip_region_view_.get()) {
+    // Nothing else paints behind a bottom tab strip: the frame only paints the
+    // top of the window.
+    strip->SetBackground(IsTabStripAtBottom()
+                             ? std::make_unique<FrameColorBackground>()
+                             : nullptr);
+  }
+  InvalidateLayout();
+  if (auto* widget = GetWidget()) {
+    // The caption buttons are sized after what is in the top row.
+    widget->non_client_view()->frame_view()->InvalidateLayout();
+  }
 }
 
 BraveBrowserView::~BraveBrowserView() {
@@ -585,6 +679,9 @@ void BraveBrowserView::AddedToWidget() {
 
   UpdateFocusModeState();
   EnsureFindBarHostViewIsLastChild();
+  if (IsTabStripAtBottom()) {
+    UpdateTabStripPosition();
+  }
 }
 
 void BraveBrowserView::RemovedFromWidget() {
@@ -1085,6 +1182,13 @@ ClientFrameElementInfo BraveBrowserView::GetFrameElementInfo() const {
              ->ShouldShowWindowTitleForVerticalTabs()) {
       info.toolbar_minimum_height = toolbar_->GetMinimumSize().height();
     }
+#endif
+  }
+  if (IsTabStripAtBottom() || IsCanvasLayout()) {
+    // The toolbar is the top row, as with vertical tabs.
+    info.tabstrip_preferred_height = 0;
+#if BUILDFLAG(IS_WIN)
+    info.toolbar_minimum_height = toolbar_->GetMinimumSize().height();
 #endif
   }
   return info;

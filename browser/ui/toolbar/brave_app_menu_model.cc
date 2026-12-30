@@ -14,6 +14,8 @@
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
 #include "brave/app/brave_command_ids.h"
+#include "brave/browser/ui/layout/tab_position.h"
+#include "brave/browser/ui/layout/window_layout_controller.h"
 #include "brave/browser/ui/toolbar/app_menu_icons.h"
 #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
 #include "brave/components/commander/common/buildflags/buildflags.h"
@@ -112,6 +114,7 @@ void BraveAppMenuModel::Build() {
   BuildPasswordsAndAutofillSubmenu();
   BuildHelpSubMenu();
   BuildSaveAndShareSubmenu();
+  BuildLayoutSubMenu();
 
   ApplyLeoIcons(this);
   ApplyLeoIcons(bookmark_sub_menu_model());
@@ -179,6 +182,57 @@ void BraveAppMenuModel::BuildTabsAndWindowsSection() {
         GetIndexOfCommandId(IDC_NEW_INCOGNITO_WINDOW).value() + 1,
         IDC_NEW_OFFTHERECORD_WINDOW_TOR, IDS_NEW_OFFTHERECORD_WINDOW_TOR);
   }
+}
+
+void BraveAppMenuModel::BuildLayoutSubMenu() {
+  if (!IsCommandIdEnabled(IDC_BRAVE_LAYOUT_SUBMENU)) {
+    return;
+  }
+  const auto index = GetIndexOfCommandId(kMoreToolsMenuPlaceholder);
+  if (!index) {
+    return;
+  }
+
+  constexpr int kLayoutGroupId = 1;
+  layout_sub_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+  layout_sub_menu_model_->AddRadioItemWithStringId(
+      IDC_SHOW_TABS_LAYOUT, IDS_IDC_SHOW_TABS_LAYOUT, kLayoutGroupId);
+  layout_sub_menu_model_->AddRadioItemWithStringId(
+      IDC_SHOW_CANVAS_LAYOUT, IDS_IDC_SHOW_CANVAS_LAYOUT, kLayoutGroupId);
+  if (IsCommandIdEnabled(IDC_BRAVE_TAB_POSITION_SUBMENU)) {
+    constexpr int kTabPositionGroupId = 2;
+    tab_position_sub_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (const auto& [command, string_id] :
+         {std::pair(IDC_TAB_POSITION_TOP, IDS_IDC_TAB_POSITION_TOP),
+          std::pair(IDC_TAB_POSITION_BOTTOM, IDS_IDC_TAB_POSITION_BOTTOM),
+          std::pair(IDC_TAB_POSITION_LEFT, IDS_IDC_TAB_POSITION_LEFT),
+          std::pair(IDC_TAB_POSITION_RIGHT, IDS_IDC_TAB_POSITION_RIGHT)}) {
+      tab_position_sub_menu_model_->AddRadioItemWithStringId(
+          command, string_id, kTabPositionGroupId);
+    }
+    layout_sub_menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    layout_sub_menu_model_->AddSubMenuWithStringId(
+        IDC_BRAVE_TAB_POSITION_SUBMENU, IDS_BRAVE_TAB_POSITION_SUBMENU,
+        tab_position_sub_menu_model_.get());
+  }
+  InsertSubMenuWithStringIdAt(*index, IDC_BRAVE_LAYOUT_SUBMENU,
+                              IDS_BRAVE_LAYOUT_SUBMENU,
+                              layout_sub_menu_model_.get());
+}
+
+bool BraveAppMenuModel::IsCommandIdChecked(int id) const {
+  if (id == IDC_SHOW_TABS_LAYOUT || id == IDC_SHOW_CANVAS_LAYOUT) {
+    const auto* layout = ninja_layout::WindowLayoutController::From(browser());
+    return layout && (layout->mode() == ninja_layout::LayoutMode::kCanvas) ==
+                         (id == IDC_SHOW_CANVAS_LAYOUT);
+  }
+  if (id >= IDC_TAB_POSITION_TOP && id <= IDC_TAB_POSITION_RIGHT) {
+    // The enum is in the same order as the command ids.
+    return static_cast<int>(ninja_layout::GetTabPosition(
+               *browser()->GetProfile()->GetPrefs())) ==
+           id - IDC_TAB_POSITION_TOP;
+  }
+  return AppMenuModel::IsCommandIdChecked(id);
 }
 
 void BraveAppMenuModel::BuildBraveProductsSection() {

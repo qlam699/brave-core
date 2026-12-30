@@ -1,0 +1,46 @@
+# Copyright (c) 2026 The Brave Authors. All rights reserved.
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+# You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import("//testing/test.gni")
+
+# The parts of the layouts that stand alone. The rest is built as part of
+# //brave/browser/ui.
+source_set("canvas_model") {
+  sources = [
+    "canvas_model.cc",
+    "canvas_model.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}
+
+source_set("canvas_snapshot_store") {
+  sources = [
+    "canvas_snapshot_store.cc",
+    "canvas_snapshot_store.h",
+  ]
+
+  public_deps = [ "//base" ]
+
+  deps = [
+    "//skia",
+    "//ui/gfx/codec",
+  ]
+}
+
+test("ninja_layout_unittests") {
+  sources = [ "canvas_model_unittest.cc" ]
+
+  deps = [
+    ":canvas_model",
+    "//base",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+    "//ui/gfx:test_support",
+  ]
+}
