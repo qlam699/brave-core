@@ -14,6 +14,7 @@
 #include "base/functional/callback.h"
 #include "base/gtest_prod_util.h"
 #include "base/memory/raw_ptr.h"
+#include "brave/browser/ui/views/layout/canvas_preview_frame.h"
 #include "chrome/browser/ui/animation/browser_animation_types.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "components/split_tabs/split_tab_visual_data.h"
@@ -51,9 +52,14 @@ class BraveMultiContentsView : public MultiContentsView {
 
   // The canvas layout covers the main contents and hides their pages. The web
   // panel stays on top.
-  void SetCanvasView(std::unique_ptr<views::View> canvas);
+  // With |preview|, the active page shows in a panel over the dimmed canvas,
+  // framed by |preview_frame|.
+  void SetCanvasView(std::unique_ptr<views::View> canvas,
+                     std::unique_ptr<views::View> preview_frame);
   bool has_canvas_view() const { return !!canvas_view_; }
-  void SetCanvasVisible(bool visible);
+  void SetCanvasVisible(bool visible,
+                        CanvasPreviewFrame::CardView card_view,
+                        const gfx::Size& caption);
 
   void SetWebPanelWidth(int width);
   void SetWebPanelOnLeft(bool left);
@@ -197,6 +203,7 @@ class BraveMultiContentsView : public MultiContentsView {
 
   // Created the first time the canvas layout is shown.
   raw_ptr<views::View> canvas_view_ = nullptr;
+  raw_ptr<views::View> preview_frame_ = nullptr;
 
   int web_panel_width_ = 0;
 

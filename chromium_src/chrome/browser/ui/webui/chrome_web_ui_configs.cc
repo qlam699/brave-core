@@ -61,6 +61,9 @@
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 #include "brave/browser/ui/webui/brave_adblock_internals_ui.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "brave/browser/ui/webui/brave_canvas/brave_canvas_ui.h"
+#endif
 #include "brave/browser/ui/webui/brave_adblock_ui.h"
 
 #if BUILDFLAG(ENABLE_BRAVE_ADS)
@@ -172,6 +175,10 @@ void RegisterBraveWebUIConfigs() {
   if (ai_chat::features::IsAIChatEnabled()) {
     map.AddWebUIConfig(std::make_unique<AIChatUIConfig>());
   }
+#endif
+
+#if !BUILDFLAG(IS_ANDROID)
+  map.AddWebUIConfig(std::make_unique<BraveCanvasUIConfig>());
 #endif
 
 #if BUILDFLAG(ENABLE_BRAVE_EDUCATION)

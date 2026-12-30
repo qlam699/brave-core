@@ -124,6 +124,8 @@ class BraveBrowserView : public BrowserView,
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override;
   ClientFrameElementInfo GetFrameElementInfo() const override;
   bool HandleKeyboardEvent(const input::NativeWebKeyboardEvent& event) override;
+  void SetFocusToLocationBar(bool is_user_initiated) override;
+  int NonClientHitTest(const gfx::Point& point) override;
 
   void OnImmersiveFullscreenExited() override;
   void OnImmersiveModeControllerDestroyed() override;
@@ -186,10 +188,19 @@ class BraveBrowserView : public BrowserView,
   // callback; BraveMultiContentsView forwards its web panel container's.
   void OnPanelVisibilityChanged();
   void UpdateWindowLayout();
+  // Puts the toolbar above the contents area for the canvas layout.
+  void UpdateTopContainerForCanvas(bool canvas);
+  // The area of the window buttons, which float over the canvas.
+  gfx::Size GetCaptionButtonsSize() const;
   // The horizontal tab strip is at the bottom of this window (D20).
   bool IsTabStripAtBottom() const;
   // The window uses the canvas layout, whether or not a card is open.
   bool IsCanvasLayout() const;
+  // The canvas layout has a card open, with the toolbar in its header.
+  bool IsCanvasCardOpen() const;
+  // Lays the toolbar out in the header of the open card.
+  gfx::Rect GetCanvasToolbarBounds(const gfx::Size& contents_size,
+                                   const gfx::Size& caption) const;
 
   SidebarContainerView* sidebar_container_view() {
     return sidebar_container_view_;
@@ -366,6 +377,9 @@ class BraveBrowserView : public BrowserView,
   base::CallbackListSubscription active_tab_will_detach_subscription_;
   base::CallbackListSubscription side_panel_visible_subscription_;
   base::CallbackListSubscription layout_mode_subscription_;
+  // Set while the top container is moved up for the canvas layout.
+  std::optional<size_t> top_container_index_;
+  bool top_container_has_canvas_layer_ = false;
 
   base::WeakPtrFactory<BraveBrowserView> weak_ptr_{this};
 };

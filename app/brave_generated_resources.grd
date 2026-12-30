@@ -250,6 +250,18 @@
       <message name="IDS_BRAVE_CANVAS_ACCESSIBLE_NAME" desc="Accessible name of the canvas layout area">
         Canvas
       </message>
+      <message name="IDS_BRAVE_CANVAS_OPEN_FULL" desc="Button in the header of a canvas card preview that shows the page in the whole window">
+        Open in full window
+      </message>
+      <message name="IDS_BRAVE_CANVAS_COLLAPSE" desc="Button in the header of a canvas card shown in the whole window that returns it to the preview panel">
+        Back to preview
+      </message>
+      <message name="IDS_BRAVE_CANVAS_COPY_URL" desc="Button in the header of a canvas card preview that copies the page address">
+        Copy link
+      </message>
+      <message name="IDS_BRAVE_CANVAS_CLOSE_PREVIEW" desc="Button in the header of a canvas card preview that closes it">
+        Close preview
+      </message>
       <message name="IDS_SHOW_BRAVE_SYNC" desc="The show brave sync menu in the app menu">
         Sync
       </message>

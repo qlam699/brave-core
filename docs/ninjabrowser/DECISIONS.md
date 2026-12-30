@@ -167,6 +167,19 @@ L3 agent choices, open to change:
   data" (history or cache) deletes the files, not the copies in memory.
 - Esc on an open card stops a loading page first.
 
+## D21: Canvas v2
+
+User request + AskUserQuestion answers, 2026-12-30. Tasks in `TASKS.md`.
+
+- Layout, positions and stacks stay per window; no Spaces.
+- The canvas is rebuilt as WebUI (React), replacing the Views surface.
+- Cards are always snapshots. One click selects only; double-click opens a
+  full-height live preview like Peek (replaces the earlier "click makes the
+  card live").
+- In Canvas the floating UI replaces the toolbar and sidebar.
+- Right pill: layout switch, sidebar items, new tab, settings, browser menu.
+- The bottom bar finds open tabs or takes a URL; no AI "ask".
+
 ## Not decided yet
 
 | ID | Topic | Notes |
@@ -179,3 +192,19 @@ L3 agent choices, open to change:
 Add a row with date, ID, decision, and source (user message or code fact).
 Move confirmed items out of the open list. Update `TASKS.md` if a blocked
 phase can start.
+
+## D22 — Canvas has no address bar; the card header is the toolbar (2026-12-30)
+
+Asked and confirmed by the user. Changes the Canvas part of D21.
+
+- Canvas hides the toolbar. Tabs mode does not change.
+- The header of an open card holds the window's own toolbar (not a copy), so
+  suggestions, the security icon, permissions, Shields and navigation behave as
+  usual. Beside it: copy link, full window / back to preview, close.
+- "Full window" stays in Canvas, with the same header.
+- Window buttons float over the canvas; its top 16px move the window.
+- Ctrl+T opens the new tab in the preview; Ctrl+L opens the preview.
+- Ctrl+click on a link in an open card opens a background tab; the card stays
+  on its page. The user asked for the card to follow the new tab, then had it
+  rolled back (2026-12-30).
+- With no card open there is no app menu button; the sidebar stays until C2.

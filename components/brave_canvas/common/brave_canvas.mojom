@@ -1,0 +1,76 @@
+/* Copyright (c) 2026 The Brave Authors. All rights reserved.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ * You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+module brave_canvas.mojom;
+
+// The card of one tab.
+struct Card {
+  // Stable for as long as the tab is open.
+  int32 id;
+  string title;
+  // Data URL, or empty.
+  string favicon;
+  // Changes when there is a new image; 0 when there is none.
+  uint32 image_version;
+  // Id of the tab's stack, or empty.
+  string stack_id;
+  // Unused for a card in a stack.
+  double x;
+  double y;
+  bool active;
+};
+
+// A tab group.
+struct Stack {
+  string id;
+  string title;
+  double x;
+  double y;
+};
+
+struct Viewport {
+  double pan_x;
+  double pan_y;
+  double zoom;
+};
+
+struct State {
+  array<Card> cards;
+  array<Stack> stacks;
+  Viewport viewport;
+  // A card preview covers the canvas, which then takes no input.
+  bool preview_shown;
+};
+
+struct CardPosition {
+  int32 id;
+  double x;
+  double y;
+};
+
+struct StackPosition {
+  string id;
+  double x;
+  double y;
+};
+
+interface PageHandlerFactory {
+  CreatePageHandler(pending_remote<Page> page,
+                    pending_receiver<PageHandler> handler);
+};
+
+interface PageHandler {
+  GetState() => (State state);
+  // JPEG data URL of a card's image, or empty.
+  GetImage(int32 id) => (string data_url);
+  SetViewport(Viewport viewport);
+  MoveCards(array<CardPosition> cards, array<StackPosition> stacks);
+  OpenCard(int32 id);
+  CloseTab(int32 id);
+};
+
+interface Page {
+  OnStateChanged(State state);
+};

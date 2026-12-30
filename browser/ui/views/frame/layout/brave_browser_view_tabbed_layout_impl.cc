@@ -32,6 +32,7 @@
 #include "chrome/browser/ui/views/infobars/infobar_container_view.h"
 #include "chrome/browser/ui/views/side_panel/side_panel.h"
 #include "ui/gfx/geometry/outsets.h"
+#include "ui/gfx/geometry/size_conversions.h"
 #include "ui/views/border.h"
 #include "ui/views/controls/separator.h"
 #include "ui/views/layout/layout_provider.h"
@@ -230,6 +231,10 @@ BraveBrowserViewTabbedLayoutImpl::CalculateProposedLayout(
   auto* contents_layout = layout.GetLayoutFor(views().multi_contents_view);
   CHECK(contents_layout);
 
+  if (IsCanvasLayout()) {
+    ExtendContentsForCanvas(layout, params);
+  }
+
   // Apply vertical tab strip insets for contents container BEFORE laying out
   // sidebar, so the sidebar is positioned adjacent to (not underneath) the
   // vertical tab strip when it's on the right. This is because sidebar is laid
@@ -242,6 +247,14 @@ BraveBrowserViewTabbedLayoutImpl::CalculateProposedLayout(
   // BEFORE calling `InsetContentsContainerBounds()` so that the contents
   // container's final bounds is updated considering the sidebar's bounds.
   CalculateSideBarLayout(layout, params);
+
+  // The sidebar starts below the floating window buttons.
+  if (IsCanvasLayout() && !IsSidebarLeading()) {
+    if (auto* sidebar = layout.GetLayoutFor(views().sidebar_container)) {
+      sidebar->bounds.Inset(
+          gfx::Insets::TLBR(GetCaptionSize(params).height(), 0, 0, 0));
+    }
+  }
 
   // Update contents container bounds considering other views like sidebar and
   // vertical tab strip. when the other views are visible, contents container's
@@ -260,7 +273,73 @@ BraveBrowserViewTabbedLayoutImpl::CalculateProposedLayout(
 
   AdjustInfobarLayout(layout, params);
 
+  if (IsCanvasLayout()) {
+    PlaceToolbarForCanvas(layout, params);
+  }
+
   return layout;
+}
+
+void BraveBrowserViewTabbedLayoutImpl::ExtendContentsForCanvas(
+    ProposedLayout& layout,
+    const BrowserLayoutParams& params) const {
+  int top = params.visual_client_area.y();
+  if (delegate().IsInfobarVisible()) {
+    if (auto* infobar = layout.GetLayoutFor(views().infobar_container)) {
+      infobar->bounds.set_y(top + GetCaptionSize(params).height());
+      top = infobar->bounds.bottom();
+    }
+  }
+  auto* contents = layout.GetLayoutFor(views().multi_contents_view);
+  CHECK(contents);
+  contents->bounds.set_height(params.visual_client_area.bottom() - top);
+  contents->bounds.set_y(top);
+  // Also behind the window buttons that are above the sidebar.
+  if (auto* background = layout.GetLayoutFor(views().main_background_region)) {
+    background->bounds = params.visual_client_area;
+    background->visibility = true;
+  }
+}
+
+void BraveBrowserViewTabbedLayoutImpl::PlaceToolbarForCanvas(
+    ProposedLayout& layout,
+    const BrowserLayoutParams& params) const {
+  auto* top_container = layout.GetLayoutFor(views().top_container);
+  auto* contents = layout.GetLayoutFor(views().multi_contents_view);
+  if (!top_container || !contents) {
+    return;
+  }
+  const auto* browser_view =
+      views::AsViewClass<BraveBrowserView>(views().browser_view);
+  top_container->visibility = browser_view->IsCanvasCardOpen();
+  if (!browser_view->IsCanvasCardOpen()) {
+    return;
+  }
+
+  gfx::Rect bounds = browser_view->GetCanvasToolbarBounds(
+      contents->bounds.size(), GetCaptionSize(params));
+  bounds.Offset(contents->bounds.OffsetFromOrigin());
+  const int height =
+      std::min(bounds.height(), views().toolbar->GetPreferredSize().height());
+  bounds.ClampToCenteredSize(gfx::Size(bounds.width(), height));
+  top_container->bounds = bounds;
+
+  // Only the toolbar: no bookmarks bar or separator.
+  top_container->children.clear();
+  top_container->AddChild(views().toolbar, gfx::Rect(bounds.size()));
+  for (views::View* hidden :
+       {static_cast<views::View*>(views().bookmark_bar.get()),
+        static_cast<views::View*>(views().top_container_separator.get())}) {
+    if (IsParentedTo(hidden, views().top_container)) {
+      top_container->AddChild(hidden, gfx::Rect(), false);
+    }
+  }
+}
+
+// static
+gfx::Size BraveBrowserViewTabbedLayoutImpl::GetCaptionSize(
+    const BrowserLayoutParams& params) {
+  return gfx::ToCeiledSize(params.trailing_exclusion.ContentWithPadding());
 }
 
 // Upstream always lays out the vertical tab strip, and everything that is
@@ -437,7 +516,10 @@ void BraveBrowserViewTabbedLayoutImpl::DoPreLayoutComputations(
 
   BrowserViewTabbedLayoutImpl::DoPreLayoutComputations(browser_params);
 
-  if (tab_strip_at_bottom || IsCanvasLayout()) {
+  if (tab_strip_at_bottom ||
+      (IsCanvasLayout() &&
+       IsParentedTo(views().horizontal_tab_strip_region_view,
+                    views().browser_view))) {
     TakeTabStripOutOfTopLayout();
   }
 }
@@ -445,9 +527,9 @@ void BraveBrowserViewTabbedLayoutImpl::DoPreLayoutComputations(
 bool BraveBrowserViewTabbedLayoutImpl::IsCanvasLayout() const {
   const auto* browser_view =
       views::AsViewClass<BraveBrowserView>(views().browser_view);
+  // Not in the fullscreen modes that move the top container out.
   return browser_view && browser_view->IsCanvasLayout() &&
-         IsParentedTo(views().horizontal_tab_strip_region_view,
-                      views().browser_view);
+         IsParentedTo(views().top_container, views().browser_view);
 }
 
 bool BraveBrowserViewTabbedLayoutImpl::IsTabStripAtBottom() const {
@@ -489,8 +571,9 @@ void BraveBrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
 
   // Without a horizontal tab strip or window title bar above it, the toolbar
   // should not round its top corners with frame-colored cutouts.
-  if (delegate().ShouldShowVerticalTabs() &&
-      !delegate().ShouldShowWindowTitleForVerticalTabs()) {
+  if (IsCanvasLayout() ||
+      (delegate().ShouldShowVerticalTabs() &&
+       !delegate().ShouldShowWindowTitleForVerticalTabs())) {
 #if BUILDFLAG(IS_LINUX)
     // Curve the toolbar corners to match the window corners, since the toolbar
     // is the topmost UI.

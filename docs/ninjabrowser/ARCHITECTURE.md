@@ -44,8 +44,8 @@ the sidebar and, when the web-panel feature is on, to
 normal window) owns the window's mode, `Tabs` or `Canvas`. It does not own tab
 state. `BraveBrowserView::UpdateWindowLayout()` applies the mode through
 `BraveMultiContentsView::SetCanvasVisible()`, which shows
-`CanvasView` and hides only the `ContentsWebView`s; upstream layout reads the containers' own visibility, so
-hiding the containers would not be undone.
+the canvas page and moves the contents containers out of view; upstream layout
+reads the containers' own visibility, so hiding them would not be undone.
 
 The mode is stored in session window extra data (`brave_window_layout`) and,
 except off the record, in the pref `brave.ninja_layout.last_used` for new
@@ -60,9 +60,26 @@ horizontal strip itself, and `BraveBrowserView` paints the strip's background.
 
 ### Canvas
 
-`CanvasView` (`brave/browser/ui/views/layout/`) is one view that paints and
-hit-tests all cards from `TabStripModel`; web panel tabs are excluded. An open
-card is a flag on the controller: the mode stays `Canvas` while the page shows.
+The canvas is an internal page, `chrome://brave-canvas` (React in
+`brave/components/brave_canvas/`), hosted by `CanvasWebView` in each window that
+has shown it. `BraveCanvasPageHandler` (`ui/webui/brave_canvas/`) sends it the
+cards built from `TabStripModel` (web panel tabs excluded), places new cards,
+and carries out moves, opens and closes. The page does pan, zoom, selection and
+stack expansion. It refuses to work in a tab. Images and favicons go over mojo
+as data URLs. While a preview is shown the page's native window ignores events,
+so that the views drawn over it can be clicked. An open
+card is a state on the controller, preview or full window: the mode stays
+`Canvas` while the page shows.
+
+In Canvas the contents area takes the whole height and the top container is
+moved above it in z-order. It holds only the real toolbar, laid out at
+`CanvasPreviewFrame::ToolbarBounds()` while a card is open and hidden otherwise
+(`brave_browser_view_tabbed_layout_impl`,
+`BraveBrowserView::UpdateTopContainerForCanvas`). The Windows caption buttons
+get a layer to stay above the page. The preview is not a copy: the active tab's
+contents container is laid out inside `CanvasPreviewFrame`. Containers not on
+show are moved outside the view, never hidden or emptied, because session
+restore needs a non-empty contents size.
 
 - Geometry and serialization: `layout/canvas_model.*` (unit tests in
   `ninja_layout_unittests`).

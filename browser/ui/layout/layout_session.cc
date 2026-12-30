@@ -49,8 +49,7 @@ void AppendSessionCommands(
 void PopulateWindowExtraData(BrowserWindowInterface& browser,
                              std::map<std::string, std::string>& extra_data) {
   if (auto* controller = WindowLayoutController::From(&browser)) {
-    extra_data[kBraveWindowLayoutKey] =
-        LayoutModeToString(controller->mode());
+    extra_data[kBraveWindowLayoutKey] = LayoutModeToString(controller->mode());
     extra_data[kBraveCanvasViewportKey] =
         SerializeViewport(controller->viewport());
   }
@@ -67,10 +66,9 @@ void PopulateTabExtraData(BrowserWindowInterface& browser,
   }
 }
 
-void RestoreTabExtraData(
-    BrowserWindowInterface* browser,
-    content::WebContents* contents,
-    const std::map<std::string, std::string>& extra_data) {
+void RestoreTabExtraData(BrowserWindowInterface* browser,
+                         content::WebContents* contents,
+                         const std::map<std::string, std::string>& extra_data) {
   const auto it = extra_data.find(kBraveCanvasCardKey);
   if (it == extra_data.end()) {
     return;

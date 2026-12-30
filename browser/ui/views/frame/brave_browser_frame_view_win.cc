@@ -238,6 +238,14 @@ bool BraveBrowserFrameViewWin::ShouldShowWindowTitle(TitlebarType type) const {
 void BraveBrowserFrameViewWin::LayoutCaptionButtons() {
   BrowserFrameViewWin::LayoutCaptionButtons();
 
+  // The canvas layout reaches under the buttons and has layers of its own.
+  const auto* browser_view =
+      static_cast<const BraveBrowserView*>(GetBrowserView());
+  if (browser_view->IsCanvasLayout() && !caption_button_container_->layer()) {
+    caption_button_container_->SetPaintToLayer();
+    caption_button_container_->layer()->SetFillsBoundsOpaquely(false);
+  }
+
   // This may look pretty weird because we're laying out
   // |caption_button_container_| while ShouldBrowserCustomDrawTitlebar()
   // is false. This is because when Win11's Mica titlebar is enabled, we need to

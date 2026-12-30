@@ -41,7 +41,8 @@
 #include "brave/browser/ui/views/frame/tab_strip_placement_coordinator.h"
 #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_container_view.h"
 #include "brave/browser/ui/views/frame/vertical_tabs/vertical_tab_strip_region_view.h"
-#include "brave/browser/ui/views/layout/canvas_view.h"
+#include "brave/browser/ui/views/layout/canvas_preview_frame.h"
+#include "brave/browser/ui/views/layout/canvas_web_view.h"
 #include "brave/browser/ui/views/location_bar/brave_location_bar_view.h"
 #include "brave/browser/ui/views/sidebar/sidebar_container_view.h"
 #include "brave/browser/ui/views/toolbar/bookmark_button.h"
@@ -107,11 +108,13 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
 #include "ui/events/event_observer.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/size_conversions.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
@@ -451,20 +454,99 @@ void BraveBrowserView::UpdateSideBarHorizontalAlignment() {
 }
 
 void BraveBrowserView::UpdateWindowLayout() {
-  const auto* layout =
-      ninja_layout::WindowLayoutController::From(browser_.get());
+  auto* layout = ninja_layout::WindowLayoutController::From(browser_.get());
   CHECK(layout);
   auto* multi_contents =
       BraveMultiContentsView::From(multi_contents_view_.get());
-  if (layout->mode() == ninja_layout::LayoutMode::kCanvas &&
-      !multi_contents->has_canvas_view()) {
-    multi_contents->SetCanvasView(std::make_unique<CanvasView>(
-        browser_.get(),
-        ninja_layout::WindowLayoutController::From(browser_.get())));
+  const bool canvas = layout->mode() == ninja_layout::LayoutMode::kCanvas;
+  if (canvas && !multi_contents->has_canvas_view()) {
+    multi_contents->SetCanvasView(
+        std::make_unique<CanvasWebView>(browser_.get()),
+        std::make_unique<CanvasPreviewFrame>(browser_.get(), layout));
   }
-  multi_contents->SetCanvasVisible(layout->IsCanvasShown());
+  multi_contents->SetCanvasVisible(canvas, layout->card_view(),
+                                   GetCaptionButtonsSize());
+  UpdateTopContainerForCanvas(canvas);
   // The canvas layout has no tab strip.
   UpdateTabStripPosition();
+  // The toolbar has to be in place before it can take focus.
+  if (canvas && GetWidget()) {
+    DeprecatedLayoutImmediately();
+  }
+}
+
+void BraveBrowserView::UpdateTopContainerForCanvas(bool canvas) {
+  auto* top = top_container();
+  if (canvas == top_container_index_.has_value() || top->parent() != this) {
+    return;
+  }
+  // The toolbar is drawn over the contents area, which is below it otherwise.
+  if (canvas) {
+    top_container_index_ = GetIndexOf(top);
+    ReorderChildView(top, *GetIndexOf(multi_contents_view_.get()));
+    if (!top->layer()) {
+      top->SetPaintToLayer();
+      // Its background rounds corners, which needs a see-through layer.
+      top->layer()->SetFillsBoundsOpaquely(false);
+      top_container_has_canvas_layer_ = true;
+    }
+  } else {
+    ReorderChildView(top, *top_container_index_);
+    top_container_index_.reset();
+    if (std::exchange(top_container_has_canvas_layer_, false)) {
+      top->DestroyLayer();
+    }
+  }
+}
+
+gfx::Size BraveBrowserView::GetCaptionButtonsSize() const {
+  const auto* frame =
+      browser_widget() ? browser_widget()->GetFrameView() : nullptr;
+  if (!frame) {
+    return gfx::Size();
+  }
+  return gfx::ToCeiledSize(
+      frame->GetBrowserLayoutParams().trailing_exclusion.ContentWithPadding());
+}
+
+bool BraveBrowserView::IsCanvasCardOpen() const {
+  const auto* layout =
+      ninja_layout::WindowLayoutController::From(browser_.get());
+  return IsCanvasLayout() &&
+         layout->card_view() !=
+             ninja_layout::WindowLayoutController::CardView::kNone;
+}
+
+gfx::Rect BraveBrowserView::GetCanvasToolbarBounds(
+    const gfx::Size& contents_size,
+    const gfx::Size& caption) const {
+  return CanvasPreviewFrame::ToolbarBounds(
+      contents_size,
+      ninja_layout::WindowLayoutController::From(browser_.get())->card_view(),
+      caption);
+}
+
+void BraveBrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+  // The canvas has no address bar of its own: asking for one opens the card.
+  if (is_user_initiated && IsCanvasLayout() && !IsCanvasCardOpen()) {
+    ninja_layout::WindowLayoutController::From(browser_.get())
+        ->OpenCard(browser_->GetTabStripModel()->active_index());
+  }
+  BrowserView::SetFocusToLocationBar(is_user_initiated);
+}
+
+int BraveBrowserView::NonClientHitTest(const gfx::Point& point) {
+  const int result = BrowserView::NonClientHitTest(point);
+  // With no title bar, the top edge of the canvas moves the window.
+  constexpr int kCanvasDragHeight = 16;
+  if (result == HTCLIENT && IsCanvasLayout() && !IsCanvasCardOpen()) {
+    gfx::Point local = point;
+    views::View::ConvertPointToTarget(parent(), this, &local);
+    if (local.y() >= 0 && local.y() < kCanvasDragHeight) {
+      return HTCAPTION;
+    }
+  }
+  return result;
 }
 
 bool BraveBrowserView::HandleKeyboardEvent(

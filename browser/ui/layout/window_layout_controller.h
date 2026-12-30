@@ -32,6 +32,9 @@ namespace ninja_layout {
 class WindowLayoutController : public TabStripModelObserver,
                                public content::WebContentsObserver {
  public:
+  // How the page of the open card is shown. Both have the header over it.
+  enum class CardView { kNone, kPreview, kFull };
+
   DECLARE_USER_DATA(WindowLayoutController);
 
   explicit WindowLayoutController(BrowserWindowInterface& browser);
@@ -54,12 +57,11 @@ class WindowLayoutController : public TabStripModelObserver,
   base::CallbackListSubscription AddModeChangedCallback(
       base::RepeatingClosure callback);
 
-  // Whether the canvas is what the window shows now.
-  bool IsCanvasShown() const {
-    return mode_ == LayoutMode::kCanvas && !card_open_;
-  }
-  // Shows the page of a card full-window, while staying in the canvas layout.
+  CardView card_view() const { return card_view_; }
+  // Opens the preview of a card. The page is the tab itself, not a copy.
   void OpenCard(int index);
+  // Switches the open card between the panel and the whole window.
+  void ToggleCardExpanded();
   // Returns false if no card was open.
   bool CloseCard();
 
@@ -97,7 +99,7 @@ class WindowLayoutController : public TabStripModelObserver,
 
   const raw_ref<BrowserWindowInterface> browser_;
   LayoutMode mode_ = LayoutMode::kTabs;
-  bool card_open_ = false;
+  CardView card_view_ = CardView::kNone;
   CanvasViewport viewport_;
   base::RepeatingClosureList mode_changed_callbacks_;
   base::RepeatingClosureList cards_restored_callbacks_;

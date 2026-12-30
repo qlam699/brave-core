@@ -171,6 +171,11 @@
 #include "url/origin.h"
 
 #if !BUILDFLAG(IS_ANDROID)
+#include "brave/browser/ui/webui/brave_canvas/brave_canvas_ui.h"
+#include "brave/components/brave_canvas/common/brave_canvas.mojom.h"
+#endif
+
+#if !BUILDFLAG(IS_ANDROID)
 #include "brave/browser/hid/brave_hid_delegate.h"
 #include "brave/browser/ui/geolocation/brave_geolocation_permission_tab_helper.h"
 #include "brave/browser/ui/webui/brave_new_tab_page_refresh/brave_new_tab_page.mojom.h"
@@ -1204,6 +1209,11 @@ void BraveContentBrowserClient::RegisterBrowserInterfaceBindersForFrame(
     map->Add<brave_origin::mojom::OriginIAPSubscription>(
         base::BindRepeating(&BindOriginIAPSubscription));
   }
+#endif
+
+#if !BUILDFLAG(IS_ANDROID)
+  content::RegisterWebUIControllerInterfaceBinder<
+      brave_canvas::mojom::PageHandlerFactory, BraveCanvasUI>(map);
 #endif
 
 #if BUILDFLAG(ENABLE_SPEEDREADER) && !BUILDFLAG(IS_ANDROID)

@@ -123,8 +123,9 @@ void Delete(const base::FilePath& profile_path, const std::string& id) {
 
 void DeleteAll(const base::FilePath& profile_path) {
   g_task_runner.Get()->PostTask(
-      FROM_HERE, base::BindOnce(base::IgnoreResult(&base::DeletePathRecursively),
-                                Directory(profile_path)));
+      FROM_HERE,
+      base::BindOnce(base::IgnoreResult(&base::DeletePathRecursively),
+                     Directory(profile_path)));
 }
 
 }  // namespace ninja_layout::snapshot_store

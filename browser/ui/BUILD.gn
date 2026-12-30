@@ -228,12 +228,27 @@ source_set("ui") {
       "layout/tab_position.h",
       "layout/window_layout_controller.cc",
       "layout/window_layout_controller.h",
-      "views/layout/canvas_view.cc",
-      "views/layout/canvas_view.h",
+      "views/layout/canvas_preview_frame.cc",
+      "views/layout/canvas_preview_frame.h",
+      "views/layout/canvas_web_view.cc",
+      "views/layout/canvas_web_view.h",
+      "webui/brave_canvas/brave_canvas_page_handler.cc",
+      "webui/brave_canvas/brave_canvas_page_handler.h",
+      "webui/brave_canvas/brave_canvas_ui.cc",
+      "webui/brave_canvas/brave_canvas_ui.h",
     ]
 
-    public_deps += [ "//brave/browser/ui/layout:canvas_model" ]
-    deps += [ "//brave/browser/ui/layout:canvas_snapshot_store" ]
+    public_deps += [
+      "//brave/browser/ui/layout:canvas_model",
+      "//brave/components/brave_canvas/common:mojom",
+    ]
+    deps += [
+      "//brave/browser/ui/layout:canvas_snapshot_store",
+      "//brave/components/brave_canvas/resources:generated_resources",
+      "//skia",
+      "//ui/gfx/codec",
+      "//ui/webui",
+    ]
   }
 
   if (enable_brave_wallet) {

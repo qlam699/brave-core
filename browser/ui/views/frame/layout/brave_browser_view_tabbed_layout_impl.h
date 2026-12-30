@@ -123,6 +123,14 @@ class BraveBrowserViewTabbedLayoutImpl : public BrowserViewTabbedLayoutImpl {
   // The horizontal tab strip is at the bottom of the window (D20).
   bool IsTabStripAtBottom() const;
   bool IsCanvasLayout() const;
+  // Gives the canvas the whole height and floats the window buttons over it.
+  void ExtendContentsForCanvas(ProposedLayout& layout,
+                               const BrowserLayoutParams& params) const;
+  // The size of the window buttons at the top trailing corner.
+  static gfx::Size GetCaptionSize(const BrowserLayoutParams& params);
+  // Puts the toolbar in the header of the open card, or hides it.
+  void PlaceToolbarForCanvas(ProposedLayout& layout,
+                             const BrowserLayoutParams& params) const;
   // Stops upstream from laying the strip out at the top. Implemented in the
   // chromium_src shadow, where `TransientLayoutData` is visible.
   void TakeTabStripOutOfTopLayout();

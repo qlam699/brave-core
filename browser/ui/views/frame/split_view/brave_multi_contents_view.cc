@@ -19,6 +19,8 @@
 #include "brave/browser/ui/views/brave_layout_provider.h"
 #include "brave/browser/ui/views/frame/brave_browser_view.h"
 #include "brave/browser/ui/views/frame/split_view/brave_contents_container_view.h"
+#include "brave/browser/ui/views/layout/canvas_preview_frame.h"
+#include "brave/browser/ui/views/layout/canvas_web_view.h"
 #include "chrome/browser/devtools/devtools_ui_controller.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/animation/browser_animation_controller.h"
@@ -422,34 +424,41 @@ void BraveMultiContentsView::UpdateContentsCornerRadii(
 }
 
 void BraveMultiContentsView::SetCanvasView(
-    std::unique_ptr<views::View> canvas) {
+    std::unique_ptr<views::View> canvas,
+    std::unique_ptr<views::View> preview_frame) {
   CHECK(!canvas_view_);
   canvas->SetVisible(false);
-  // Above the contents views, and below the web panel in child order.
-  const size_t index =
-      contents_container_view_for_web_panel_
-          ? GetIndexOf(contents_container_view_for_web_panel_).value()
-          : children().size();
-  canvas_view_ = AddChildViewAt(std::move(canvas), index);
+  preview_frame->SetVisible(false);
+  // Below the contents views, so that the preview's page is above both.
+  canvas_view_ = AddChildViewAt(std::move(canvas), 0);
+  preview_frame_ = AddChildViewAt(std::move(preview_frame), 1);
 }
 
-void BraveMultiContentsView::SetCanvasVisible(bool visible) {
+void BraveMultiContentsView::SetCanvasVisible(
+    bool visible,
+    CanvasPreviewFrame::CardView card_view,
+    const gfx::Size& caption) {
   if (!canvas_view_) {
     return;
   }
 
+  const bool preview = card_view != CanvasPreviewFrame::CardView::kNone;
   canvas_view_->SetVisible(visible);
+  preview_frame_->SetVisible(visible && preview);
+  static_cast<CanvasPreviewFrame*>(preview_frame_.get())
+      ->SetCardView(card_view, caption);
+  static_cast<CanvasWebView*>(canvas_view_.get())->SetInteractive(!preview);
   // Hide only the web views: the upstream layout reads the containers' own
   // visibility, so hiding those would not be undone.
   for (ContentsContainerView* container : contents_container_views_) {
-    container->contents_view()->SetVisible(!visible);
+    container->contents_view()->SetVisible(!visible || preview);
   }
   InvalidateLayout();
 
   if (IsWebPanelVisible() && is_web_panel_active_) {
     return;
   }
-  if (visible) {
+  if (visible && !preview) {
     canvas_view_->RequestFocus();
   } else {
     GetActiveContentsView()->RequestFocus();
@@ -460,11 +469,38 @@ views::ProposedLayout BraveMultiContentsView::CalculateProposedLayout(
     const views::SizeBounds& size_bounds) const {
   views::ProposedLayout layouts =
       CalculateContentsAndWebPanelLayout(size_bounds);
-  if (canvas_view_ && size_bounds.is_fully_bounded()) {
-    layouts.child_layouts.emplace_back(
-        canvas_view_.get(), canvas_view_->GetVisible(),
-        gfx::Rect(size_bounds.width().value(), size_bounds.height().value()));
+  if (!canvas_view_ || !size_bounds.is_fully_bounded()) {
+    return layouts;
   }
+
+  const gfx::Size size(size_bounds.width().value(),
+                       size_bounds.height().value());
+  if (canvas_view_->GetVisible()) {
+    // The containers make way for the canvas, except for the previewed page.
+    // Moved out of sight rather than hidden or emptied: see
+    // SetCanvasVisible(), and session restore needs a contents size.
+    const views::View* previewed =
+        preview_frame_->GetVisible()
+            ? MultiContentsView::GetActiveContentsContainerView()
+            : nullptr;
+    for (auto& child : layouts.child_layouts) {
+      if (child.child_view == contents_container_view_for_web_panel_) {
+        continue;
+      }
+      if (child.child_view == previewed) {
+        const auto* frame =
+            static_cast<const CanvasPreviewFrame*>(preview_frame_.get());
+        child.bounds = CanvasPreviewFrame::PageBounds(size, frame->card_view(),
+                                                      frame->caption());
+      } else {
+        child.bounds.set_x(size.width());
+      }
+    }
+  }
+  layouts.child_layouts.emplace_back(
+      canvas_view_.get(), canvas_view_->GetVisible(), gfx::Rect(size));
+  layouts.child_layouts.emplace_back(
+      preview_frame_.get(), preview_frame_->GetVisible(), gfx::Rect(size));
   return layouts;
 }
 

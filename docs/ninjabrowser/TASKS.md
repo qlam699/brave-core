@@ -53,7 +53,7 @@ item's own container mark.
 
 ## Current next action
 
-Layout system (D20): L0 to L3 are done, start at L4 when asked.
+Canvas v2 (D21): C0, C1 and the C4 preview are done, start at C2 when asked.
 
 Website items open as independent, persistent, resizable overlay web panels
 (like MS Edge sidebar): each sidebar item keeps its own live `WebContents`
@@ -149,6 +149,54 @@ Depends on D2.
 | 7.2 | Keep AI Chat (Leo) and Sync compiled in (D14) | done — `enable_ai_chat` and Brave Sync left enabled. Live check on 2026-12-27: Leo icon appears on toolbar/sidebar and Settings shows both `Leo` and `Sync` (`brave://settings/braveSync`). |
 | 7.3 | Disable P3A only after verifying a supported mechanism | todo |
 | 7.4 | Do not use `is_brave_origin_branded` | done — `is_brave_origin_branded` remains `false`. |
+
+## Canvas v2 (D21) — C0, C1 and C4 done, C2 next
+
+Replaces the look and surface of the L3 canvas. Tabs mode does not change.
+L4 (morph) is now C5.
+
+Keeps from L3: `window_layout_controller`, `layout_session`, `canvas_tab_data`,
+`canvas_snapshot_store`, `canvas_model`. Replaced `views/layout/canvas_view.*`,
+deleted in C1.
+
+### Files
+
+| New | Purpose |
+| --- | --- |
+| `browser/ui/webui/brave_canvas/` (UI, page handler) | Internal page and its bridge to the tab strip |
+| `components/brave_canvas/common/` (mojom) | Page interface |
+| `components/brave_canvas/resources/` (React, Leo/Nala) | Cards, pan/zoom with `translate3d`/`scale`, selection, stacks, carousel, pills, minimap |
+| `browser/ui/views/layout/canvas_web_view.*` | Hosts the page and places the live card |
+
+| Modified | Change |
+| --- | --- |
+| `split_view/brave_multi_contents_view.*` | Host the page; show the live card over it |
+| `brave_browser_view.*`, tabbed layout impl, layout delegate override | Hide toolbar and sidebar in Canvas |
+| WebUI config and resource registration, strings | New internal page |
+| `ui/layout/canvas_model.*`, `window_layout_controller.*` | Grid align, commands used by the page handler |
+
+### Phases
+
+| ID | Task | Status |
+| --- | --- | --- |
+| C0 | Spike: show a tab's own page (no reload, no copy) in an inset full-height panel over an internal page. | done — the panel drew above the dimming, and the dimming above an internal page used as a temporary stand-in. |
+| C1 | WebUI canvas with what L3 has (cards, pan/zoom, Space + drag, selection, move, expand stacks, restore), new look: soft gradient, shadows, title under the card, thin orange highlight. | done — `components/brave_canvas/`, `ui/webui/brave_canvas/`, `views/layout/canvas_web_view.*`; `canvas_view` deleted. Checked through DevTools input: drag, rubber band, group move, Ctrl+click, Ctrl+wheel, scroll, middle drag, expand stack, double-click, Enter, middle-click close, restart. Not checked: Space + drag, Escape, the × button, collapse, touch and touchpad, dark theme, private windows. Alt+Shift+1 from the focused canvas confirmed by the user. |
+| C2 | Canvas replaces the toolbar and sidebar: right pill (layout switch, sidebar items, new tab, settings, browser menu), bottom bar (find open tabs or enter URL), zoom indicator and minimap, window buttons and drag area. | todo |
+| C3 | With 2+ cards selected the bottom bar becomes Stack, Align grid, and group move with a slight tilt. Stack card badge `name · N cards`; opening it blurs the canvas and shows a 3D fanned carousel with title, URL, copy, open, unstack, close. | todo |
+| C4 | Single click only selects a card: no tab load, no live page. Double-click or Enter opens a Peek-style preview: full-height live panel over a dimmed canvas, with close and open-full-window buttons; Esc closes it. | done on the current Views canvas (`views/layout/canvas_preview_frame.*`) — double-click, close, open full window, Esc and header title checked with posted input. Enter, split view and Esc with focus on the header not checked. |
+| C5 | Morph between page and card for layout switch and card open/close (under 300 ms, instant with reduced motion). | todo |
+| C6 | No address bar in Canvas; the card header is the toolbar (D22). | done on Windows. Checked: toolbar hidden, floating window buttons, preview header with suggestions and navigation to a typed address, full window, close, Ctrl+L and Ctrl+T (sent as commands), Tabs and back, drag area by hit test. Not checked: collapse from full window, copy link, permission prompts, downloads, extension popups, app menu, maximized and fullscreen, vertical tabs, infobars, dark theme, private windows, split view, sidebar on the left. |
+| C7 | Ctrl+click on a link moves the open card to the new tab. | rolled back at the user's request (2026-12-30): Ctrl+click opens a background tab and the card stays. |
+
+### Risks to settle
+
+- With the toolbar hidden, Canvas still has to show the origin and security
+  state of a live or opened page, and place permission prompts, downloads and
+  extension popups. Part of C2.
+- The preview panel is a native page view: it draws above the canvas page's
+  floating UI, so its buttons sit in its own header.
+- A stack is a tab group, so Stack and Unstack reorder tabs in Tabs mode, and
+  auto-grouping by site (D17) may affect manual stacks. Check in C3.
 
 ## Layout system (D20) — L3 done, L4 next
 
@@ -261,7 +309,8 @@ name, the collapsed vertical strip. No tests written or run.
 
 ### L3 — Canvas layout
 
-A Views surface over the contents area (`views/layout/canvas_view`). Cards are
+A surface over the contents area (a Views surface in L3, a WebUI page since
+C1). Cards are
 page snapshots, not live pages; the tab strip is hidden. An address-bar or
 bookmark navigation while the canvas is shown opens that tab's card.
 

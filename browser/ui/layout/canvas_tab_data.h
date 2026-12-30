@@ -21,7 +21,14 @@ class CanvasTabData : public content::WebContentsUserData<CanvasTabData> {
   CardState& state() { return state_; }
   void set_state(CardState state);
   const gfx::ImageSkia& snapshot() const { return snapshot_; }
-  void set_snapshot(const gfx::ImageSkia& snapshot) { snapshot_ = snapshot; }
+  void set_snapshot(const gfx::ImageSkia& snapshot) {
+    snapshot_ = snapshot;
+    ++image_version_;
+  }
+  // Changes with the image; 0 while there is none.
+  uint32_t image_version() const {
+    return snapshot_.isNull() ? 0 : image_version_;
+  }
 
   // True once, the first time the stored image should be read.
   bool TakeLoadRequest();
@@ -34,6 +41,7 @@ class CanvasTabData : public content::WebContentsUserData<CanvasTabData> {
 
   CardState state_;
   gfx::ImageSkia snapshot_;
+  uint32_t image_version_ = 0;
   bool load_requested_ = false;
   base::WeakPtrFactory<CanvasTabData> weak_factory_{this};
 

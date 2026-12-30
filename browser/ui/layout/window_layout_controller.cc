@@ -15,22 +15,24 @@
 #include "brave/browser/sessions/brave_session_keys.h"
 #include "brave/browser/ui/layout/canvas_snapshot_store.h"
 #include "brave/browser/ui/layout/canvas_tab_data.h"
-#include "brave/browser/ui/tabs/public/web_panel_marker.h"
-#include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "brave/browser/ui/tabs/brave_tab_prefs.h"
+#include "brave/browser/ui/tabs/public/web_panel_marker.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/session_service.h"
 #include "chrome/browser/sessions/session_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/common/webui_url_constants.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/gfx/geometry/size_conversions.h"
+#include "url/gurl.h"
 
 namespace ninja_layout {
 
@@ -66,20 +68,30 @@ void WindowLayoutController::OpenCard(int index) {
   if (mode_ != LayoutMode::kCanvas || !tab_strip->ContainsIndex(index)) {
     return;
   }
-  const bool was_open = card_open_;
-  card_open_ = true;
+  const bool was_open = card_view_ != CardView::kNone;
+  if (!was_open) {
+    card_view_ = CardView::kPreview;
+  }
   tab_strip->ActivateTabAt(index);
   if (!was_open) {
     mode_changed_callbacks_.Notify();
   }
 }
 
+void WindowLayoutController::ToggleCardExpanded() {
+  if (card_view_ != CardView::kNone) {
+    card_view_ =
+        card_view_ == CardView::kPreview ? CardView::kFull : CardView::kPreview;
+    mode_changed_callbacks_.Notify();
+  }
+}
+
 bool WindowLayoutController::CloseCard() {
-  if (!card_open_) {
+  if (card_view_ == CardView::kNone) {
     return false;
   }
   CaptureSnapshot(browser_->GetTabStripModel()->GetActiveWebContents());
-  card_open_ = false;
+  card_view_ = CardView::kNone;
   mode_changed_callbacks_.Notify();
   return true;
 }
@@ -96,10 +108,10 @@ void WindowLayoutController::SaveCard(content::WebContents* contents) {
   }
   if (auto* service = SessionServiceFactory::GetForProfileIfExisting(
           browser_->GetProfile())) {
-    service->AddTabExtraData(
-        browser_->GetSessionID(),
-        sessions::SessionTabHelper::IdForTab(contents), kBraveCanvasCardKey,
-        SerializeCardState(data->state()));
+    service->AddTabExtraData(browser_->GetSessionID(),
+                             sessions::SessionTabHelper::IdForTab(contents),
+                             kBraveCanvasCardKey,
+                             SerializeCardState(data->state()));
   }
 }
 
@@ -147,8 +159,8 @@ void WindowLayoutController::CaptureSnapshot(content::WebContents* contents) {
   // The top of the page, in the card's aspect ratio.
   const gfx::Rect source(
       size.width(),
-      std::min(size.height(), size.width() * kSnapshotSize.height() /
-                                  kSnapshotSize.width()));
+      std::min(size.height(),
+               size.width() * kSnapshotSize.height() / kSnapshotSize.width()));
   // Keeps the page drawn until the copy is done, as it is about to be hidden.
   auto capture_handle = contents->IncrementCapturerCount(
       gfx::Size(), /*stay_hidden=*/true, /*stay_awake=*/false,
@@ -191,7 +203,8 @@ void WindowLayoutController::DidStartNavigation(
     content::NavigationHandle* navigation_handle) {
   // Something the user asked for from the browser, such as an address: show
   // the page it loads in, rather than loading it behind the canvas.
-  if (!IsCanvasShown() || !navigation_handle->IsInPrimaryMainFrame() ||
+  if (mode_ != LayoutMode::kCanvas || card_view_ != CardView::kNone ||
+      !navigation_handle->IsInPrimaryMainFrame() ||
       navigation_handle->IsRendererInitiated() ||
       navigation_handle->GetRestoreType() !=
           content::RestoreType::kNotRestored) {
@@ -263,8 +276,7 @@ void WindowLayoutController::OnTabStripModelChanged(
     // window can be restored.
     for (const auto& removed : change.GetRemove()->contents) {
       auto* data = CanvasTabData::FromWebContents(removed.contents);
-      if (data &&
-          removed.remove_reason == TabRemovedReason::kDeleted &&
+      if (data && removed.remove_reason == TabRemovedReason::kDeleted &&
           !browser_->GetProfile()->IsOffTheRecord()) {
         snapshot_store::Delete(browser_->GetProfile()->GetPath(),
                                data->state().id);
@@ -272,10 +284,12 @@ void WindowLayoutController::OnTabStripModelChanged(
     }
   }
 
-  if (selection.active_tab_changed() || change.type() ==
-                                            TabStripModelChange::kReplaced) {
+  if (selection.active_tab_changed() ||
+      change.type() == TabStripModelChange::kReplaced) {
     // The tab being left, unless it was closed.
-    if (!IsCanvasShown() && selection.old_contents &&
+    const bool page_shown =
+        mode_ == LayoutMode::kTabs || card_view_ != CardView::kNone;
+    if (page_shown && selection.old_contents &&
         tab_strip_model->GetIndexOfWebContents(selection.old_contents) !=
             TabStripModel::kNoTab) {
       CaptureSnapshot(selection.old_contents);
@@ -283,10 +297,24 @@ void WindowLayoutController::OnTabStripModelChanged(
     Observe(tab_strip_model->GetActiveWebContents());
   }
 
-  // Closing the page of the open card leads back to the canvas.
-  if (card_open_ && change.type() == TabStripModelChange::kRemoved &&
+  // A new tab page asked for in the canvas opens in the preview, where the
+  // address can be typed.
+  if (mode_ == LayoutMode::kCanvas && card_view_ == CardView::kNone &&
+      change.type() == TabStripModelChange::kInserted &&
       selection.active_tab_changed()) {
-    card_open_ = false;
+    auto* contents = tab_strip_model->GetActiveWebContents();
+    if (contents &&
+        contents->GetVisibleURL() == GURL(chrome::kChromeUINewTabURL)) {
+      card_view_ = CardView::kPreview;
+      mode_changed_callbacks_.Notify();
+    }
+  }
+
+  // Closing the page of the open card leads back to the canvas.
+  if (card_view_ != CardView::kNone &&
+      change.type() == TabStripModelChange::kRemoved &&
+      selection.active_tab_changed()) {
+    card_view_ = CardView::kNone;
     mode_changed_callbacks_.Notify();
   }
 }
@@ -298,7 +326,7 @@ void WindowLayoutController::ApplyMode(LayoutMode mode) {
   if (mode == LayoutMode::kCanvas) {
     CaptureSnapshot(browser_->GetTabStripModel()->GetActiveWebContents());
   }
-  card_open_ = false;
+  card_view_ = CardView::kNone;
   mode_ = mode;
   SaveToSession();
   mode_changed_callbacks_.Notify();

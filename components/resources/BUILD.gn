@@ -142,6 +142,11 @@ repack("resources") {
     sources += [ "$root_gen_dir/brave/components/new_tab_takeover/new_tab_takeover_generated.pak" ]
   }
 
+  if (!is_android && !is_ios) {
+    deps += [ "//brave/components/brave_canvas/resources:generated_resources" ]
+    sources += [ "$root_gen_dir/brave/components/brave_canvas/resources/brave_canvas_generated.pak" ]
+  }
+
   if (!is_ios) {
     deps += [
       "//brave/components/brave_adblock_ui:generated_resources",

@@ -35,8 +35,8 @@ TEST(CanvasModelTest, ShowAllFitsEveryCard) {
   CanvasViewport viewport;
   viewport.ShowAll(rects, gfx::SizeF(800, 600));
   for (const auto& rect : rects) {
-    EXPECT_TRUE(gfx::RectF(0, 0, 800, 600)
-                    .Contains(viewport.WorldToView(rect)));
+    EXPECT_TRUE(
+        gfx::RectF(0, 0, 800, 600).Contains(viewport.WorldToView(rect)));
   }
 }
 

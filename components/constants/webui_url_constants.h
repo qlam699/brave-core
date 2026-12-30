@@ -54,6 +54,8 @@ inline constexpr char kPlaylistPlayerURL[] =
     "chrome-untrusted://playlist-player/";
 inline constexpr char kSpeedreaderPanelURL[] =
     "chrome://brave-speedreader.top-chrome";
+inline constexpr char kBraveCanvasHost[] = "brave-canvas";
+inline constexpr char kBraveCanvasURL[] = "chrome://brave-canvas/";
 inline constexpr char kSpeedreaderPanelHost[] = "brave-speedreader.top-chrome";
 inline constexpr char kShortcutsURL[] = "chrome://settings/system/shortcuts";
 inline constexpr char kAIChatUIURL[] = "chrome://leo-ai/";
