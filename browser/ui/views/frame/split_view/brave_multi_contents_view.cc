@@ -221,6 +221,10 @@ void BraveMultiContentsView::SetWebPanelContents(
 
   contents_container_view_for_web_panel_->contents_view()->SetWebContents(
       web_contents);
+  contents_container_view_for_web_panel_->SetWebPanelHeaderContents(
+      web_contents);
+  contents_container_view_for_web_panel_->SetWebPanelHeaderEnabled(
+      canvas_view_ && canvas_view_->GetVisible());
   contents_container_view_for_web_panel_->SetVisible(web_contents);
   web_panel_resize_area_->SetVisible(web_contents);
 
@@ -443,6 +447,9 @@ void BraveMultiContentsView::SetCanvasVisible(
   }
 
   const bool preview = card_view != CanvasPreviewFrame::CardView::kNone;
+  if (contents_container_view_for_web_panel_) {
+    contents_container_view_for_web_panel_->SetWebPanelHeaderEnabled(visible);
+  }
   canvas_view_->SetVisible(visible);
   preview_frame_->SetVisible(visible && preview);
   static_cast<CanvasPreviewFrame*>(preview_frame_.get())
@@ -463,6 +470,21 @@ void BraveMultiContentsView::SetCanvasVisible(
   } else {
     GetActiveContentsView()->RequestFocus();
   }
+}
+
+int BraveMultiContentsView::GetWebPanelTopInset() const {
+  if (!canvas_view_ || !canvas_view_->GetVisible()) {
+    return 0;
+  }
+  // At least the strip at the top that moves the window.
+  constexpr int kMinInset = 16;
+  // Between the window buttons and the panel's header.
+  constexpr int kGap = 8;
+  // Read at each layout: the buttons have no size while the window is built.
+  const int caption_height = BraveBrowserView::From(browser_view_)
+                                 ->GetCaptionButtonsSize()
+                                 .height();
+  return std::max(kMinInset, caption_height) + kGap;
 }
 
 views::ProposedLayout BraveMultiContentsView::CalculateProposedLayout(
@@ -536,7 +558,9 @@ BraveMultiContentsView::CalculateContentsAndWebPanelLayout(
   // The container covers the panel page. The handle stays inside the
   // overlay's stacking context so it can receive pointer events.
   const int overlay_x = leading ? 0 : host_width - overlay_width;
-  gfx::Rect overlay_rect(overlay_x, 0, overlay_width, host_height);
+  const int top_inset = GetWebPanelTopInset();
+  gfx::Rect overlay_rect(overlay_x, top_inset, overlay_width,
+                         std::max(0, host_height - top_inset));
   layouts.child_layouts.emplace_back(
       contents_container_view_for_web_panel_.get(),
       contents_container_view_for_web_panel_->GetVisible(), overlay_rect);

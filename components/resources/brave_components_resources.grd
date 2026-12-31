@@ -17,6 +17,9 @@
         <include name="IDR_BRAVE_COMMON_TOOLBAR_IMG" file="../img/toolbar/menu_btn.svg" type="BINDATA" />
       </if>
 
+      <!-- uBlock scriptlets for builds without the adblock resources component -->
+      <include name="IDR_BRAVE_ADBLOCK_UBO_RESOURCES" file="../third_party/adblock/ubo_resources/ubo_resources.json" type="BINDATA" compress="gzip" />
+
       <!-- WebUI adblock resources -->
       <!-- TODO: move to brave_adblock_ui component -->
       <include name="IDR_BRAVE_ADBLOCK_HTML" file="../brave_adblock_ui/brave_adblock.html" type="BINDATA" />

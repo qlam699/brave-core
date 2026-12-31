@@ -229,3 +229,31 @@ Asked and confirmed by the user.
 - Its page also becomes the image of that tab's card: taken when loading ends,
   and again when the preview goes. A link skipped by the debounce has no image
   until its tab is viewed.
+
+## D24 — Bundle uBlock scriptlets for builds without a services key (2026-12-31)
+
+The user asked for a permanent fix for ads showing.
+
+- Without `brave_services_key` the component updater gets 403, so there is no
+  adblock resources component. Brave's public `resources.json` fallback has only
+  Brave's own resources.
+- `components/third_party/adblock/ubo_resources/ubo_resources.json` (uBlock
+  Origin redirects and scriptlets, GPL-3.0-or-later, pinned tag) is in
+  `brave_components_static.pak`. `AdBlockDefaultResourceProvider` puts it
+  before the fallback file. Builds with a key, or with the component, do not use
+  it.
+- Update it with `node script/ninja_generate_ubo_resources.mjs <uBlock tag>`
+  and rebuild. It does not update by itself; newer filter rules can need it.
+- Distributing the browser means meeting GPL-3.0 for this file.
+
+## D25 — Canvas web panel has a compact header (2026-12-31)
+
+Asked and confirmed by the user (address can be typed). Tabs does not change.
+
+- Reload button, security icon and address field over the sidebar web panel
+  (`WebPanelHeaderView`). Enter opens the address or searches, in the panel. No
+  suggestion list. Escape restores the page address.
+- The panel starts 8px below the floating window buttons (the user asked for a
+  gap), read at each layout, so the
+  header is clickable and not covered.
+- Hidden while the page is fullscreen within the panel.

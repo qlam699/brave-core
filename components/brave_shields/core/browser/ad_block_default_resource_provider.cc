@@ -6,17 +6,27 @@
 #include "brave/components/brave_shields/core/browser/ad_block_default_resource_provider.h"
 
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/task/thread_pool.h"
 #include "brave/components/brave_component_updater/browser/dat_file_util.h"
 #include "brave/components/brave_shields/core/browser/ad_block_component_installer.h"
+#include "brave/components/constants/brave_services_key.h"
+#include "components/grit/brave_components_resources.h"
+#include "ui/base/resource/resource_bundle.h"
 
 namespace {
 
 constexpr char kAdBlockResourcesFilename[] = "resources.json";
+
+bool IsUnofficialBuild() {
+  return std::string_view(BUILDFLAG(BRAVE_SERVICES_KEY)).empty();
+}
 
 base::FilePath ResolveResourcesPath(const base::FilePath& component_path,
                                     const base::FilePath& fallback_path) {
@@ -27,6 +37,33 @@ base::FilePath ResolveResourcesPath(const base::FilePath& component_path,
     return fallback_path;
   }
   return base::FilePath();
+}
+
+// Without a services key there is no resources component, and the fallback file
+// has only Brave's own resources: adds the bundled uBlock Origin ones.
+std::string ReadResourcesJson(const base::FilePath& path,
+                              bool add_ubo_resources) {
+  std::string json;
+  if (!path.empty()) {
+    json = brave_component_updater::GetDATFileAsString(path);
+  }
+  if (!add_ubo_resources || !ui::ResourceBundle::HasSharedInstance()) {
+    return json;
+  }
+
+  auto resources = base::JSONReader::ReadList(
+      ui::ResourceBundle::GetSharedInstance().LoadDataResourceString(
+          IDR_BRAVE_ADBLOCK_UBO_RESOURCES),
+      base::JSON_PARSE_RFC);
+  if (!resources) {
+    return json;
+  }
+  if (auto fallback = base::JSONReader::ReadList(json, base::JSON_PARSE_RFC)) {
+    for (auto& resource : *fallback) {
+      resources->Append(std::move(resource));
+    }
+  }
+  return base::WriteJson(*resources).value_or(json);
 }
 
 }  // namespace
@@ -104,7 +141,7 @@ void AdBlockDefaultResourceProvider::LoadResources(
     base::OnceCallback<void(AdblockResourceStorageBox)> cb) {
   base::FilePath component_path = component_path_;
   base::FilePath fallback_path = fallback_resources_path_;
-  if (component_path.empty() && fallback_path.empty()) {
+  if (component_path.empty() && fallback_path.empty() && !IsUnofficialBuild()) {
     // If the path is not ready yet, run the callback with empty resources to
     // avoid blocking filter data loads.
     auto empty_storage = adblock::new_empty_resource_storage();
@@ -122,10 +159,6 @@ void AdBlockDefaultResourceProvider::LoadResources(
             if (!provider) {
               return;
             }
-            if (resources_path.empty()) {
-              std::move(cb).Run(adblock::new_empty_resource_storage());
-              return;
-            }
             provider->LoadResourcesFromPath(resources_path, std::move(cb));
           },
           weak_factory_.GetWeakPtr(), std::move(cb)));
@@ -136,8 +169,8 @@ void AdBlockDefaultResourceProvider::LoadResourcesFromPath(
     base::OnceCallback<void(AdblockResourceStorageBox)> cb) {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock()},
-      base::BindOnce(&brave_component_updater::GetDATFileAsString,
-                     resources_path),
+      base::BindOnce(&ReadResourcesJson, resources_path,
+                     component_path_.empty() && IsUnofficialBuild()),
       base::BindOnce(
           [](base::OnceCallback<void(AdblockResourceStorageBox)> cb,
              const std::string& resources_json) {

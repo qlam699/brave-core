@@ -161,3 +161,18 @@ Open these files first. Paths are under `src/` unless noted.
 | Path | Why |
 | --- | --- |
 | `brave/build/commands/lib/repositories.ts` | Uncommitted local diff as of 2026-12-26 |
+
+## Adblock without a services key (D24)
+
+- `components/brave_shields/core/browser/ad_block_default_resource_provider.cc`
+  — merges bundled uBlock resources with the fallback file.
+- `components/brave_shields/core/browser/ad_block_subscription_service_manager.cc`
+  — default filter lists and fallback download.
+- `script/ninja_generate_ubo_resources.mjs`,
+  `components/third_party/adblock/ubo_resources/` — bundled resources.
+
+## Canvas web panel header (D25)
+
+- `browser/ui/views/frame/split_view/web_panel_header_view.{h,cc}`
+- `brave_contents_container_view.cc` (places it),
+  `brave_multi_contents_view.cc` (`SetCanvasVisible`: on/off, panel top inset).

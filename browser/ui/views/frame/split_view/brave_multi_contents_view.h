@@ -148,6 +148,10 @@ class BraveMultiContentsView : public MultiContentsView {
   friend class BraveMultiContentsViewTest;
   friend class SplitViewBrowserTest;
   friend class SpeedReaderWithSplitViewBrowserTest;
+
+  // Canvas keeps the panel below the floating window buttons. 0 otherwise.
+  int GetWebPanelTopInset() const;
+
   FRIEND_TEST_ALL_PREFIXES(SplitViewBrowserTest, BraveMultiContentsViewTest);
   FRIEND_TEST_ALL_PREFIXES(sidebar::SidebarBrowserWithWebPanelTest,
                            WebPanelTest);

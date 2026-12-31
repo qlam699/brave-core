@@ -8,10 +8,12 @@
 #include <algorithm>
 #include <memory>
 
+#include "base/functional/bind.h"
 #include "brave/browser/ui/views/brave_layout_provider.h"
 #include "brave/browser/ui/views/frame/brave_browser_view.h"
 #include "brave/browser/ui/views/frame/split_view/brave_contents_container_outline.h"
 #include "brave/browser/ui/views/frame/split_view/brave_multi_contents_view_mini_toolbar.h"
+#include "brave/browser/ui/views/frame/split_view/web_panel_header_view.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
@@ -45,6 +47,19 @@ BraveContentsContainerView::BraveContentsContainerView(
     : ContentsContainerView(browser_view),
       browser_view_(*browser_view),
       for_web_panel_(for_web_panel) {
+  if (for_web_panel_) {
+    // Below the mini toolbar for the same reason as the reader toolbar.
+    web_panel_header_ = AddChildViewAt(
+        std::make_unique<WebPanelHeaderView>(
+            // The header is a child of this view, so does not outlive it.
+            base::BindRepeating(
+                [](BraveContentsContainerView* view) {
+                  view->InvalidateLayout();
+                },
+                base::Unretained(this))),
+        GetIndexOf(mini_toolbar()).value());
+    web_panel_header_->SetVisible(false);
+  }
 #if BUILDFLAG(ENABLE_SPEEDREADER)
   // Insert below the group upstream adds last (mini toolbar, outline, capture
   // border): GetChildrenInZOrder() DCHECKs that the capture border stays the
@@ -84,6 +99,22 @@ void BraveContentsContainerView::SetWebPanelLeading(bool leading) {
   }
   web_panel_leading_ = leading;
   InvalidateLayout();
+}
+
+void BraveContentsContainerView::SetWebPanelHeaderEnabled(bool enabled) {
+  if (!web_panel_header_ || web_panel_header_enabled_ == enabled) {
+    return;
+  }
+  web_panel_header_enabled_ = enabled;
+  UpdateBorderRoundedCorners();
+  InvalidateLayout();
+}
+
+void BraveContentsContainerView::SetWebPanelHeaderContents(
+    content::WebContents* web_contents) {
+  if (web_panel_header_) {
+    web_panel_header_->SetWebContents(web_contents);
+  }
 }
 
 void BraveContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
@@ -146,8 +177,15 @@ void BraveContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
 }
 
 void BraveContentsContainerView::UpdateBorderRoundedCorners() {
-  contents_view_->layer()->SetRoundedCornerRadius(contents_corner_radii_);
-  contents_view_->holder()->SetNativeViewCornerRadii(contents_corner_radii_);
+  // The header takes the top corners from the page under it.
+  gfx::RoundedCornersF page_radii = contents_corner_radii_;
+  if (web_panel_header_enabled_) {
+    web_panel_header_->SetTopCornerRadius(page_radii.upper_left());
+    page_radii.set_upper_left(0);
+    page_radii.set_upper_right(0);
+  }
+  contents_view_->layer()->SetRoundedCornerRadius(page_radii);
+  contents_view_->holder()->SetNativeViewCornerRadii(page_radii);
   contents_scrim_view_->SetRoundedCorners(contents_corner_radii_);
 
   devtools_web_view_->holder()->SetNativeViewCornerRadii(
@@ -199,6 +237,20 @@ views::ProposedLayout BraveContentsContainerView::CalculateProposedLayout(
     layouts.child_layouts.emplace_back(
         web_panel_resize_area_.get(), show_resize,
         GetMirroredRect(gfx::Rect(resize_x, 0, resize_width, height)));
+  }
+
+  if (web_panel_header_) {
+    auto* page = layouts.GetLayoutFor(contents_view_);
+    const bool show = page && web_panel_header_enabled_ &&
+                      !web_panel_header_->is_page_fullscreen();
+    gfx::Rect header_bounds;
+    if (show) {
+      header_bounds = page->bounds;
+      header_bounds.set_height(web_panel_header_->GetPreferredSize().height());
+      page->bounds.Inset(gfx::Insets::TLBR(header_bounds.height(), 0, 0, 0));
+    }
+    layouts.child_layouts.emplace_back(web_panel_header_.get(), show,
+                                       GetMirroredRect(header_bounds));
   }
 
 #if BUILDFLAG(ENABLE_SPEEDREADER)

@@ -17,6 +17,12 @@
 #include "brave/browser/ui/views/speedreader/reader_mode_toolbar_view.h"
 #endif
 
+class WebPanelHeaderView;
+
+namespace content {
+class WebContents;
+}  // namespace content
+
 namespace views {
 class View;
 }  // namespace views
@@ -46,6 +52,10 @@ class BraveContentsContainerView :
   // the panel's stacking context and can receive pointer events.
   void SetWebPanelResizeArea(views::View* resize_area);
   void SetWebPanelLeading(bool leading);
+  // The address bar over the web panel. Only the web panel container has one.
+  void SetWebPanelHeaderEnabled(bool enabled);
+  void SetWebPanelHeaderContents(content::WebContents* web_contents);
+  WebPanelHeaderView* web_panel_header() { return web_panel_header_; }
 
   // ContentsContainerView:
   void UpdateBorderAndOverlay(bool is_in_split,
@@ -77,6 +87,8 @@ class BraveContentsContainerView :
 
   // Owned by this container when the web panel is in use. Null otherwise.
   raw_ptr<views::View> web_panel_resize_area_ = nullptr;
+  raw_ptr<WebPanelHeaderView> web_panel_header_ = nullptr;
+  bool web_panel_header_enabled_ = false;
   // True when the panel occupies the leading edge in stored coordinates.
   bool web_panel_leading_ = false;
 

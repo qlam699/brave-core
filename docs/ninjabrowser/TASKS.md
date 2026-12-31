@@ -2,9 +2,17 @@
 
 Last updated: 2026-12-31.
 
+Canvas web panel header (D25): the user did not see it; it lacked a layer and
+was painted under the canvas. Fixed, not yet checked live.
+
 Fix: the address bar stayed hidden in Tabs after switching from Canvas with no
 card open (`UpdateTopContainerForCanvas` now shows the top container again).
-Not built or checked live yet.
+The user confirmed it works (2026-12-31).
+
+Ads in builds without `brave_services_key` (fixed 2026-12-31, D24): the fallback
+`resources.json` had no uBlock scriptlets, so no `+js(...)` rule ran. uBlock's
+are now bundled. Full build passed; on a new profile YouTube's ad fields were
+pruned. Not checked: a video with a real ad, unit tests, browser tests.
 
 Link preview (D19): holding the left button on a link for 1 second, or
 dragging it onto the zone in the middle of the page, opens it in Brave's Peek
