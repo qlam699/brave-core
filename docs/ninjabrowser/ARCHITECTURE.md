@@ -453,6 +453,13 @@ stores `container_id` on `SidebarItem`. Do not invent a second isolation
 mechanism. Items with an empty `container_id` open in default profile
 storage.
 
+Restored container tabs are pinned in
+`MaybeSetContainerSiteInstance()` (`chromium_src/chrome/browser/ui/browser_tabrestore.cc`).
+HTTP(S) restores get a SiteInstance for the restored URL. WebUI restores
+(`chrome://newtab/` and similar) get a blank SiteInstance in the same
+container partition, so Chromium can still defer WebUI view creation
+without loading the page in the default partition.
+
 ### Automatic tab groups by site
 
 `DomainTabGroupController` is a per-window `TabStripModelObserver`

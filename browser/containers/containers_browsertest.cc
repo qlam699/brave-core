@@ -2062,8 +2062,49 @@ IN_PROC_BROWSER_TEST_F(ContainersBrowserTest,
   EXPECT_EQ(webui_url, reopened_web_contents->GetLastCommittedURL());
 
   // The restored WebUI tab must still end up in the container's storage
-  // partition, even though MaybeSetContainerSiteInstance() does not eagerly
-  // assign it a SiteInstance the way it does for non-WebUI restores.
+  // partition. Restore pins that partition without creating a WebUI
+  // SiteInstance up front.
+  content::StoragePartitionConfig reopened_config =
+      reopened_web_contents->GetPrimaryMainFrame()
+          ->GetStoragePartition()
+          ->GetConfig();
+  EXPECT_EQ(kContainersStoragePartitionDomain,
+            reopened_config.partition_domain());
+  EXPECT_EQ(kTestContainerId, reopened_config.partition_name());
+}
+
+IN_PROC_BROWSER_TEST_F(ContainersBrowserTest, HotRestoreClosedContainerNewTab) {
+  const GURL new_tab_url(chrome::kChromeUINewTabURL);
+  NavigateParams params(browser(), new_tab_url, ui::PAGE_TRANSITION_LINK);
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
+  params.storage_partition_config = content::StoragePartitionConfig::Create(
+      browser()->GetProfile(), kContainersStoragePartitionDomain,
+      kTestContainerId, browser()->GetProfile()->IsOffTheRecord());
+  ui_test_utils::NavigateToURL(&params);
+
+  content::WebContents* container_ntp =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  ASSERT_TRUE(container_ntp);
+  ASSERT_TRUE(content::WaitForLoadStop(container_ntp));
+  ASSERT_EQ(new_tab_url, container_ntp->GetLastCommittedURL());
+
+  content::StoragePartitionConfig ntp_config =
+      container_ntp->GetPrimaryMainFrame()->GetStoragePartition()->GetConfig();
+  ASSERT_EQ(kContainersStoragePartitionDomain, ntp_config.partition_domain());
+  ASSERT_EQ(kTestContainerId, ntp_config.partition_name());
+
+  chrome::CloseTab(browser());
+
+  ui_test_utils::TabAddedWaiter wait_for_new_tab(browser());
+  chrome::RestoreTab(browser());
+  wait_for_new_tab.Wait();
+
+  content::WebContents* reopened_web_contents =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  ASSERT_TRUE(reopened_web_contents);
+  EXPECT_TRUE(content::WaitForLoadStop(reopened_web_contents));
+  EXPECT_EQ(new_tab_url, reopened_web_contents->GetLastCommittedURL());
+
   content::StoragePartitionConfig reopened_config =
       reopened_web_contents->GetPrimaryMainFrame()
           ->GetStoragePartition()

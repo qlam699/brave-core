@@ -124,6 +124,7 @@ Open these files first. Paths are under `src/` unless noted.
 | New-tab SiteInstance helper | `brave/chromium_src/chrome/browser/tab_contents/tab_util.h` `.cc` |
 | Container icon model | `brave/browser/ui/containers/container_model.h` `.cc` |
 | Chromium navigator overlay | `brave/chromium_src/chrome/browser/ui/navigator/browser_navigator.cc` |
+| Container tab restore | `brave/chromium_src/chrome/browser/ui/browser_tabrestore.cc` |
 
 ## Shields / ad blocking
 
@@ -176,3 +177,9 @@ Open these files first. Paths are under `src/` unless noted.
 - `browser/ui/views/frame/split_view/web_panel_header_view.{h,cc}`
 - `brave_contents_container_view.cc` (places it),
   `brave_multi_contents_view.cc` (`SetCanvasVisible`: on/off, panel top inset).
+
+## Canvas context menu (D26)
+
+- `browser/ui/webui/brave_canvas/brave_canvas_context_menu.{h,cc}`
+- `components/brave_canvas/resources/brave_canvas.tsx` (`openMenu`, rename
+  field), `model.ts` (`tidy`), `common/brave_canvas.mojom`.

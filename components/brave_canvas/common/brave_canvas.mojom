@@ -28,6 +28,8 @@ struct Stack {
   string title;
   double x;
   double y;
+  // tab_groups::TabGroupColorId.
+  int32 color;
 };
 
 struct Viewport {
@@ -69,8 +71,17 @@ interface PageHandler {
   MoveCards(array<CardPosition> cards, array<StackPosition> stacks);
   OpenCard(int32 id);
   CloseTab(int32 id);
+  // Shows the right-click menu at a point of the page: that of a stack if
+  // |stack_id| is given, else of |ids|, else of the bare canvas.
+  ShowContextMenu(array<int32> ids, string stack_id, bool stack_expanded,
+                  double x, double y);
+  RenameStack(string id, string title);
 };
 
 interface Page {
   OnStateChanged(State state);
+  // Chosen in the context menu.
+  OnToggleStack(string id);
+  OnRenameStack(string id);
+  OnTidy();
 };

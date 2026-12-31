@@ -30,6 +30,7 @@ BraveCanvasUI::BraveCanvasUI(content::WebUI* web_ui)
   source->AddLocalizedString("showAll", IDS_BRAVE_CANVAS_SHOW_ALL);
   source->AddLocalizedString("actualSize", IDS_BRAVE_CANVAS_ACTUAL_SIZE);
   source->AddLocalizedString("untitledStack", IDS_BRAVE_CANVAS_UNTITLED_STACK);
+  source->AddLocalizedString("groupName", IDS_BRAVE_CANVAS_GROUP_NAME);
   source->AddLocalizedString("canvas", IDS_BRAVE_CANVAS_ACCESSIBLE_NAME);
   // Favicons and card images arrive as data URLs.
   source->OverrideContentSecurityPolicy(
@@ -58,7 +59,7 @@ void BraveCanvasUI::CreatePageHandler(
     return;
   }
   handler_ = std::make_unique<BraveCanvasPageHandler>(
-      std::move(page), std::move(handler), *browser, *controller);
+      std::move(page), std::move(handler), *browser, *controller, *contents);
 }
 
 WEB_UI_CONTROLLER_TYPE_IMPL(BraveCanvasUI)

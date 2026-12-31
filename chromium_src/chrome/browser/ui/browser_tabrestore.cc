@@ -15,7 +15,9 @@
 #include "chrome/browser/tab_contents/tab_util.h"
 #include "chrome/browser/ui/webui/chrome_web_ui_controller_factory.h"
 #include "components/sessions/core/serialized_navigation_entry.h"
+#include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
+#include "url/gurl.h"
 #endif  // BUILDFLAG(ENABLE_CONTAINERS)
 
 namespace pinned_tab_reset {
@@ -50,11 +52,16 @@ void MaybeSetContainerSiteInstance(
     return;
   }
 
-  // Skips WebUI URLs even when a container partition applies, since eagerly
-  // assigning their SiteInstance here would undo https://crrev.com/c/8287626.
+  // Chromium defers WebUI SiteInstance creation on restore so the view is not
+  // created before layout (https://crrev.com/c/8287626). Pin the container
+  // partition with a blank SiteInstance instead; skipping this loads
+  // chrome:// pages in the default partition and session save CHECKs.
   const GURL& url = navigations[selected_navigation].virtual_url();
   if (ChromeWebUIControllerFactory::GetInstance()->UseWebUIForURL(
           browser->GetProfile(), url)) {
+    create_params->site_instance =
+        content::SiteInstance::CreateForFixedStoragePartition(
+            browser->GetProfile(), GURL(), *storage_partition_config);
     return;
   }
   create_params->site_instance = tab_util::GetSiteInstanceForNewTab(

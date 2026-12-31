@@ -17,16 +17,19 @@
 #include "brave/browser/ui/layout/canvas_tab_data.h"
 #include "brave/browser/ui/layout/window_layout_controller.h"
 #include "brave/browser/ui/tabs/public/web_panel_marker.h"
+#include "brave/browser/ui/webui/brave_canvas/brave_canvas_context_menu.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/favicon/content/content_favicon_driver.h"
+#include "components/tab_groups/tab_group_visual_data.h"
 #include "components/tabs/public/tab_group.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/gfx/codec/jpeg_codec.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/image/image.h"
 
@@ -40,11 +43,13 @@ BraveCanvasPageHandler::BraveCanvasPageHandler(
     mojo::PendingRemote<brave_canvas::mojom::Page> page,
     mojo::PendingReceiver<brave_canvas::mojom::PageHandler> receiver,
     BrowserWindowInterface& browser,
-    ninja_layout::WindowLayoutController& controller)
+    ninja_layout::WindowLayoutController& controller,
+    content::WebContents& web_contents)
     : receiver_(this, std::move(receiver)),
       page_(std::move(page)),
       browser_(browser),
-      controller_(controller) {
+      controller_(controller),
+      web_contents_(web_contents) {
   browser.GetTabStripModel()->AddObserver(this);
   const auto push = base::BindRepeating(&BraveCanvasPageHandler::SchedulePush,
                                         base::Unretained(this));
@@ -126,6 +131,61 @@ void BraveCanvasPageHandler::CloseTab(int32_t id) {
         *index, TabCloseTypes::CLOSE_USER_GESTURE |
                     TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
   }
+}
+
+void BraveCanvasPageHandler::ShowContextMenu(const std::vector<int32_t>& ids,
+                                             const std::string& stack_id,
+                                             bool stack_expanded,
+                                             double x,
+                                             double y) {
+  const auto group = GroupOf(stack_id);
+  if (!stack_id.empty() && !group) {
+    return;
+  }
+  std::vector<tabs::TabHandle> tabs;
+  for (int32_t id : ids) {
+    if (const auto index = IndexOf(id)) {
+      tabs.push_back(
+          browser_->GetTabStripModel()->GetTabAtIndex(*index)->GetHandle());
+    }
+  }
+  if (!ids.empty() && tabs.empty()) {
+    return;
+  }
+  context_menu_ = std::make_unique<BraveCanvasContextMenu>(
+      *browser_, *page_.get(), std::move(tabs), group, stack_expanded);
+  gfx::Point point = web_contents_->GetContainerBounds().origin();
+  point.Offset(x, y);
+  context_menu_->Show(point);
+}
+
+void BraveCanvasPageHandler::RenameStack(const std::string& id,
+                                         const std::string& title) {
+  const auto group = GroupOf(id);
+  if (!group) {
+    return;
+  }
+  auto* tab_strip = browser_->GetTabStripModel();
+  const auto* data =
+      tab_strip->group_model()->GetTabGroup(*group)->visual_data();
+  tab_strip->ChangeTabGroupVisuals(
+      *group,
+      tab_groups::TabGroupVisualData(base::UTF8ToUTF16(title), data->color(),
+                                     data->is_collapsed()),
+      /*is_customized=*/true);
+}
+
+std::optional<tab_groups::TabGroupId> BraveCanvasPageHandler::GroupOf(
+    const std::string& id) const {
+  auto* group_model = browser_->GetTabStripModel()->group_model();
+  if (group_model) {
+    for (const auto& group : group_model->ListTabGroups()) {
+      if (group.ToString() == id) {
+        return group;
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 void BraveCanvasPageHandler::OnTabStripModelChanged(
@@ -237,12 +297,16 @@ brave_canvas::mojom::StatePtr BraveCanvasPageHandler::BuildState() {
       }
       auto* group_model = tab_strip->group_model();
       std::u16string title;
+      int color = 0;
       if (group_model && group_model->ContainsTabGroup(*tab.group)) {
-        title = group_model->GetTabGroup(*tab.group)->visual_data()->title();
+        const auto* visual_data =
+            group_model->GetTabGroup(*tab.group)->visual_data();
+        title = visual_data->title();
+        color = static_cast<int>(visual_data->color());
       }
       state->stacks.push_back(brave_canvas::mojom::Stack::New(
           tab.group->ToString(), base::UTF16ToUTF8(title), position->x(),
-          position->y()));
+          position->y(), color));
     }
 
     auto& position = tab.data->state().position;

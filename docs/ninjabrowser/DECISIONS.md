@@ -257,3 +257,17 @@ Asked and confirmed by the user (address can be typed). Tabs does not change.
   gap), read at each layout, so the
   header is clickable and not covered.
 - Hidden while the page is fullscreen within the panel.
+
+## D26 — Canvas right-click menus (2026-12-31)
+
+The user asked for menus on tabs and stacks and chose the extras.
+
+- Tab (all selected tabs): open preview, duplicate, new tab in container, add
+  to group, remove from group, close, close others (pinned tabs stay).
+- Stack: expand/collapse, new tab in group, new tab in container, rename, color,
+  ungroup, close group.
+- A new container tab joins the group of the tab or stack clicked. "Open in
+  another container" was removed: the user saw it as the same thing.
+- Bare canvas: new tab, new tab in container, tidy up cards.
+- Native menu (`BraveCanvasContextMenu`). Expand, rename and tidy are done by the
+  page. Stacks show their group color.

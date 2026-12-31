@@ -247,6 +247,60 @@
       <message name="IDS_BRAVE_CANVAS_UNTITLED_STACK" desc="Title of a card in the canvas layout standing for a tab group that has no name">
         Stack
       </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_OPEN_PREVIEW" desc="Item of the right-click menu in the canvas layout">
+        Open preview
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_DUPLICATE" desc="Item of the right-click menu in the canvas layout">
+        Duplicate
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_NEW_TAB_IN_CONTAINER" desc="Item of the right-click menu in the canvas layout">
+        New tab in container
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_ADD_TO_GROUP" desc="Item of the right-click menu in the canvas layout">
+        Add to group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_NEW_GROUP" desc="Item of the right-click menu in the canvas layout">
+        New group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_REMOVE_FROM_GROUP" desc="Item of the right-click menu in the canvas layout">
+        Remove from group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_CLOSE_TAB" desc="Item of the right-click menu in the canvas layout">
+        Close
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_CLOSE_OTHER_TABS" desc="Item of the right-click menu in the canvas layout">
+        Close other tabs
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_EXPAND_GROUP" desc="Item of the right-click menu in the canvas layout">
+        Expand group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_COLLAPSE_GROUP" desc="Item of the right-click menu in the canvas layout">
+        Collapse group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_NEW_TAB_IN_GROUP" desc="Item of the right-click menu in the canvas layout">
+        New tab in group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_RENAME_GROUP" desc="Item of the right-click menu in the canvas layout">
+        Rename group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_GROUP_COLOR" desc="Item of the right-click menu in the canvas layout">
+        Group color
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_UNGROUP" desc="Item of the right-click menu in the canvas layout">
+        Ungroup
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_CLOSE_GROUP" desc="Item of the right-click menu in the canvas layout">
+        Close group
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_NEW_TAB" desc="Item of the right-click menu in the canvas layout">
+        New tab
+      </message>
+      <message name="IDS_BRAVE_CANVAS_MENU_TIDY" desc="Item of the right-click menu in the canvas layout">
+        Tidy up cards
+      </message>
+      <message name="IDS_BRAVE_CANVAS_GROUP_NAME" desc="Accessible name of the field that renames a tab group in the canvas layout">
+        Group name
+      </message>
       <message name="IDS_BRAVE_CANVAS_ACCESSIBLE_NAME" desc="Accessible name of the canvas layout area">
         Canvas
       </message>

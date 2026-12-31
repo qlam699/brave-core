@@ -17,10 +17,12 @@ export const Surface = styled.main<{ $panning: boolean }>`
   cursor: ${(p) => (p.$panning ? 'grabbing' : 'default')};
   color: var(--leo-color-text-primary);
   font: var(--leo-font-small-regular);
-  background: linear-gradient(150deg,
+  background: linear-gradient(
+    150deg,
     var(--leo-color-page-background) 40%,
     color-mix(in srgb, var(--leo-color-page-background) 90%, #7a6cf0),
-    color-mix(in srgb, var(--leo-color-page-background) 92%, ${ACCENT}));
+    color-mix(in srgb, var(--leo-color-page-background) 92%, ${ACCENT})
+  );
 `
 
 export const World = styled.div`
@@ -38,7 +40,7 @@ export const Box = styled.div`
   flex-direction: column;
 `
 
-export const Picture = styled.div<{ $selected: boolean, $active: boolean }>`
+export const Picture = styled.div<{ $selected: boolean; $active: boolean }>`
   position: relative;
   flex: 1;
   min-height: 0;
@@ -47,10 +49,14 @@ export const Picture = styled.div<{ $selected: boolean, $active: boolean }>`
   justify-content: center;
   border-radius: 12px;
   background: var(--leo-color-container-background);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 28px rgba(0, 0, 0, 0.12);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 10px 28px rgba(0, 0, 0, 0.12);
   outline: ${(p) =>
-    p.$selected ? `2px solid ${ACCENT}`
-      : p.$active ? `1px solid ${ACCENT}`
+    p.$selected
+      ? `2px solid ${ACCENT}`
+      : p.$active
+        ? `1px solid ${ACCENT}`
         : '1px solid var(--leo-color-divider-subtle)'};
 
   > img.shot {
@@ -103,10 +109,12 @@ export const Header = styled.div<{ $selected: boolean }>`
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   border-radius: 999px;
   background: var(--leo-color-container-background);
   outline: ${(p) =>
-    p.$selected ? `2px solid ${ACCENT}`
+    p.$selected
+      ? `2px solid ${ACCENT}`
       : '1px solid var(--leo-color-divider-subtle)'};
 `
 
@@ -125,7 +133,8 @@ export const Close = styled.button`
   line-height: 22px;
   opacity: 0;
 
-  [data-key]:hover &, &:focus-visible {
+  [data-key]:hover &,
+  &:focus-visible {
     opacity: 1;
   }
 `
@@ -153,4 +162,37 @@ export const Controls = styled.div`
     font: var(--leo-font-small-semibold);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   }
+`
+
+// In the order of tab_groups::TabGroupColorId.
+const GROUP_COLORS = [
+  '#5f6368',
+  '#1a73e8',
+  '#d93025',
+  '#f9ab00',
+  '#188038',
+  '#d01884',
+  '#a142f4',
+  '#007b83',
+  '#fa903e',
+]
+
+export const Dot = styled.i<{ $color: number }>`
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: ${(p) => GROUP_COLORS[p.$color] ?? GROUP_COLORS[0]};
+`
+
+export const NameField = styled.input`
+  min-width: 0;
+  width: 180px;
+  padding: 2px 8px;
+  border: 1px solid ${ACCENT};
+  border-radius: 6px;
+  background: var(--leo-color-container-background);
+  color: var(--leo-color-text-primary);
+  font: inherit;
+  outline: none;
 `

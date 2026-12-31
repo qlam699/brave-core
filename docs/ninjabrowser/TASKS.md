@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-31.
 
+Crash on launch: restoring a container `chrome://newtab/` tab skipped the
+container SiteInstance because the URL is WebUI, so the NTP committed in the
+default partition and session save CHECKed `containers` vs empty. Restore now
+pins the container partition with a blank SiteInstance (`browser_tabrestore.cc`).
+`pnpm run build --ninja j:8` succeeded. Live check with the Development profile:
+the previous session restored, a Social container New Tab stayed in Social, and
+`chrome_debug.log` had no CHECK. `brave_browser_tests.exe` is still absent, so
+`HotRestoreClosedContainerNewTab` was not run.
+
+Canvas right-click menus (D26): changed files compile; full build and live check
+not done.
+
 Canvas web panel header (D25): the user did not see it; it lacked a layer and
 was painted under the canvas. Fixed, not yet checked live.
 

@@ -55,8 +55,14 @@ export function layOut(state: State, expanded: Set<string>): Item[] {
   for (const card of state.cards) {
     if (!card.stackId) {
       items.push({
-        key: `t${card.id}`, type: 'tab', card, stackId: '', stackSize: 0,
-        x: card.x, y: card.y, ...CARD,
+        key: `t${card.id}`,
+        type: 'tab',
+        card,
+        stackId: '',
+        stackSize: 0,
+        x: card.x,
+        y: card.y,
+        ...CARD,
       })
       continue
     }
@@ -72,20 +78,37 @@ export function layOut(state: State, expanded: Set<string>): Item[] {
     const base = { stackId: stack.id, stackSize: members.length }
     if (!expanded.has(stack.id)) {
       items.push({
-        key: `s${stack.id}`, type: 'stack', card, ...base,
-        x: stack.x, y: stack.y, ...CARD,
+        key: `s${stack.id}`,
+        type: 'stack',
+        card,
+        ...base,
+        x: stack.x,
+        y: stack.y,
+        ...CARD,
       })
       continue
     }
     onTop.push({
-      key: `s${stack.id}`, type: 'header', card, ...base,
-      x: stack.x, y: stack.y, width: CARD.width, height: HEADER_HEIGHT,
+      key: `s${stack.id}`,
+      type: 'header',
+      card,
+      ...base,
+      x: stack.x,
+      y: stack.y,
+      width: CARD.width,
+      height: HEADER_HEIGHT,
     })
     members.forEach((member, i) => {
       onTop.push({
-        key: `t${member.id}`, type: 'tab', card: member, ...base,
+        key: `t${member.id}`,
+        type: 'tab',
+        card: member,
+        ...base,
         x: stack.x + (i % STACK_COLUMNS) * (CARD.width + GAP),
-        y: stack.y + HEADER_HEIGHT + GAP / 2
+        y:
+          stack.y
+          + HEADER_HEIGHT
+          + GAP / 2
           + Math.floor(i / STACK_COLUMNS) * (CARD.height + GAP),
         ...CARD,
       })
@@ -114,11 +137,48 @@ export function showAll(items: Rect[], width: number, height: number): View {
   const top = Math.min(...items.map((r) => r.y))
   const right = Math.max(...items.map((r) => r.x + r.width))
   const bottom = Math.max(...items.map((r) => r.y + r.height))
-  const zoom = Math.max(MIN_ZOOM, Math.min(1,
-    (width - 2 * GAP) / (right - left), (height - 2 * GAP) / (bottom - top)))
+  const zoom = Math.max(
+    MIN_ZOOM,
+    Math.min(
+      1,
+      (width - 2 * GAP) / (right - left),
+      (height - 2 * GAP) / (bottom - top),
+    ),
+  )
   return {
     zoom,
-    panX: width / 2 - (left + right) / 2 * zoom,
-    panY: height / 2 - (top + bottom) / 2 * zoom,
+    panX: width / 2 - ((left + right) / 2) * zoom,
+    panY: height / 2 - ((top + bottom) / 2) * zoom,
+  }
+}
+
+// Puts the cards and stacks in rows, in the order they are read now, as many to
+// a row as keeps the grid about the shape of the window.
+export function tidy(state: State, width: number, height: number) {
+  const items = [
+    ...state.cards.filter((c) => !c.stackId),
+    ...state.stacks,
+  ].sort((a, b) => a.y - b.y || a.x - b.x)
+  // Room above a card for the sheets drawn behind a stack.
+  const cell = { width: CARD.width + GAP, height: CARD.height + GAP }
+  const columns = Math.max(
+    1,
+    Math.round(
+      Math.sqrt(items.length * (width / height) * (cell.height / cell.width)),
+    ),
+  )
+  const places = new Map(
+    items.map((item, i) => [
+      item.id,
+      {
+        x: (i % columns) * cell.width,
+        y: Math.floor(i / columns) * cell.height,
+      },
+    ]),
+  )
+  return {
+    ...state,
+    cards: state.cards.map((c) => ({ ...c, ...places.get(c.id) })),
+    stacks: state.stacks.map((s) => ({ ...s, ...places.get(s.id) })),
   }
 }
