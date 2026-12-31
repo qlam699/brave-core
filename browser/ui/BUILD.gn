@@ -232,6 +232,8 @@ source_set("ui") {
       "views/layout/canvas_preview_frame.h",
       "views/layout/canvas_web_view.cc",
       "views/layout/canvas_web_view.h",
+      "views/new_tab_preview/new_tab_preview_controller.cc",
+      "views/new_tab_preview/new_tab_preview_controller.h",
       "webui/brave_canvas/brave_canvas_page_handler.cc",
       "webui/brave_canvas/brave_canvas_page_handler.h",
       "webui/brave_canvas/brave_canvas_ui.cc",

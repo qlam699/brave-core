@@ -44,6 +44,7 @@
 #include "brave/browser/ui/views/layout/canvas_preview_frame.h"
 #include "brave/browser/ui/views/layout/canvas_web_view.h"
 #include "brave/browser/ui/views/location_bar/brave_location_bar_view.h"
+#include "brave/browser/ui/views/new_tab_preview/new_tab_preview_controller.h"
 #include "brave/browser/ui/views/sidebar/sidebar_container_view.h"
 #include "brave/browser/ui/views/toolbar/bookmark_button.h"
 #include "brave/browser/ui/views/toolbar/brave_toolbar_view.h"
@@ -496,6 +497,8 @@ void BraveBrowserView::UpdateTopContainerForCanvas(bool canvas) {
     if (std::exchange(top_container_has_canvas_layer_, false)) {
       top->DestroyLayer();
     }
+    // Canvas hides it, and the Tabs layout only sets its bounds.
+    top->SetVisible(true);
   }
 }
 
@@ -592,6 +595,8 @@ void BraveBrowserView::UpdateTabStripPosition() {
 }
 
 BraveBrowserView::~BraveBrowserView() {
+  new_tab_preview_controller_.reset();
+
   // Destroying delegate view to clear vertical tab state. See its dtor.
   if (vertical_tab_strip_container_view_) {
     auto container_view = RemoveChildViewT(vertical_tab_strip_container_view_);
@@ -757,6 +762,11 @@ void BraveBrowserView::AddedToWidget() {
   if (focus_mode_title_bar_view_) {
     GetBrowserViewLayout()->set_focus_mode_title_bar(
         focus_mode_title_bar_view_);
+  }
+
+  if (browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
+    new_tab_preview_controller_ = std::make_unique<NewTabPreviewController>(
+        *browser_, *contents_container());
   }
 
   UpdateFocusModeState();

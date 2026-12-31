@@ -42,8 +42,7 @@ class BraveCanvasUI : public ui::MojoWebUIController,
   WEB_UI_CONTROLLER_TYPE_DECL();
 };
 
-class BraveCanvasUIConfig
-    : public content::DefaultWebUIConfig<BraveCanvasUI> {
+class BraveCanvasUIConfig : public content::DefaultWebUIConfig<BraveCanvasUI> {
  public:
   BraveCanvasUIConfig();
 };

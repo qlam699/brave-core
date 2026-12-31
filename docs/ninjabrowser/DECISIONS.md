@@ -198,6 +198,8 @@ phase can start.
 Asked and confirmed by the user. Changes the Canvas part of D21.
 
 - Canvas hides the toolbar. Tabs mode does not change.
+  `BraveBrowserView::UpdateTopContainerForCanvas()` must show the top container
+  on leaving Canvas: the Tabs layout sets its bounds, not its visibility.
 - The header of an open card holds the window's own toolbar (not a copy), so
   suggestions, the security icon, permissions, Shields and navigation behave as
   usual. Beside it: copy link, full window / back to preview, close.
@@ -208,3 +210,22 @@ Asked and confirmed by the user. Changes the Canvas part of D21.
   on its page. The user asked for the card to follow the new tab, then had it
   rolled back (2026-12-30).
 - With no card open there is no app menu button; the sidebar stays until C2.
+
+## D23 — Canvas shows a small live preview of a background tab (2026-12-30)
+
+Asked and confirmed by the user.
+
+- Canvas only, with a card open. Tabs layout does not change.
+- Ctrl+click or middle click on a link opens a background tab as before, and a
+  small live preview of it appears in the bottom right corner. Not for "open in
+  new tab" from the context menu.
+- The page is laid out 1200px wide and shown scaled down (temporary zoom, the
+  site's saved zoom is not touched). It is the tab itself, not a second load.
+- A click switches the card to that tab. x only hides the preview.
+- It hides after 5 s, shown by a shrinking bar. Pointing at it stops the count,
+  which starts over when the pointer leaves.
+- Several links in a row: 500 ms debounce, only the latest is shown.
+- Closing the card, leaving Canvas or switching tabs hides it.
+- Its page also becomes the image of that tab's card: taken when loading ends,
+  and again when the preview goes. A link skipped by the debounce has no image
+  until its tab is viewed.

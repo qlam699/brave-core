@@ -74,6 +74,8 @@ class WindowLayoutController : public TabStripModelObserver,
   base::CallbackListSubscription AddCardsRestoredCallback(
       base::RepeatingClosure callback);
   void NotifyCardsRestored();
+  // Keeps an image of the page as it looks now. The page must be on screen.
+  void CaptureSnapshot(content::WebContents* contents);
   // Reads the stored image of a tab that has none in memory.
   void LoadSnapshot(content::WebContents* contents,
                     base::OnceClosure on_loaded);
@@ -91,8 +93,6 @@ class WindowLayoutController : public TabStripModelObserver,
  private:
   void ApplyMode(LayoutMode mode);
   void SaveToSession();
-  // Keeps an image of the page as it looks now.
-  void CaptureSnapshot(content::WebContents* contents);
   void OnSnapshotCaptured(base::WeakPtr<content::WebContents> contents,
                           base::ScopedClosureRunner capture_handle,
                           const SkBitmap& bitmap);

@@ -90,6 +90,12 @@ Open these files first. Paths are under `src/` unless noted.
 | Drop zone for a dragged link | `brave/browser/ui/peek/peek_drop_zone_view.*`, `peek_controller_impl.cc` |
 | Link under the pointer | `brave/browser/ui/brave_browser_web_contents_delegate.cc` (`UpdateTargetURL`) |
 
+## Background tab preview (Canvas, D23)
+
+| Concern | Path |
+| --- | --- |
+| Trigger, widgets, countdown | `brave/browser/ui/views/new_tab_preview/new_tab_preview_controller.*`, owned by `BraveBrowserView` |
+
 ## Vertical tabs
 
 | Concern | Path |

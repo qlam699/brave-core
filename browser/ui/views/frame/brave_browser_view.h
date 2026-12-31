@@ -64,6 +64,7 @@ class BraveMultiContentsView;
 class BrowserWindowInterface;
 class FocusModeTitleBarView;
 class FocusModeTopOverlay;
+class NewTabPreviewController;
 class SidebarContainerView;
 class SidePanelEntry;
 class TabStripPlacementCoordinator;
@@ -377,6 +378,8 @@ class BraveBrowserView : public BrowserView,
   base::CallbackListSubscription active_tab_will_detach_subscription_;
   base::CallbackListSubscription side_panel_visible_subscription_;
   base::CallbackListSubscription layout_mode_subscription_;
+  // Shows a link opened in a background tab. Normal windows only.
+  std::unique_ptr<NewTabPreviewController> new_tab_preview_controller_;
   // Set while the top container is moved up for the canvas layout.
   std::optional<size_t> top_container_index_;
   bool top_container_has_canvas_layer_ = false;

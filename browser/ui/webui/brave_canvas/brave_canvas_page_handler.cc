@@ -23,8 +23,8 @@
 #include "components/favicon/content/content_favicon_driver.h"
 #include "components/tabs/public/tab_group.h"
 #include "components/tabs/public/tab_interface.h"
-#include "third_party/skia/include/core/SkBitmap.h"
 #include "content/public/browser/web_contents.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -175,7 +175,7 @@ brave_canvas::mojom::StatePtr BraveCanvasPageHandler::BuildState() {
   state->viewport = brave_canvas::mojom::Viewport::New(
       viewport.pan.x(), viewport.pan.y(), viewport.zoom);
   state->preview_shown = controller_->card_view() !=
-                          ninja_layout::WindowLayoutController::CardView::kNone;
+                         ninja_layout::WindowLayoutController::CardView::kNone;
   // Nothing is placed or read from disk until the canvas is in use.
   if (controller_->mode() != ninja_layout::LayoutMode::kCanvas) {
     return state;
@@ -254,8 +254,7 @@ brave_canvas::mojom::StatePtr BraveCanvasPageHandler::BuildState() {
     controller_->LoadSnapshot(
         tab.contents, base::BindOnce(&BraveCanvasPageHandler::SchedulePush,
                                      weak_factory_.GetWeakPtr()));
-    auto* driver =
-        favicon::ContentFaviconDriver::FromWebContents(tab.contents);
+    auto* driver = favicon::ContentFaviconDriver::FromWebContents(tab.contents);
     const gfx::Image favicon = driver ? driver->GetFavicon() : gfx::Image();
     const gfx::PointF at = position.value_or(gfx::PointF());
     state->cards.push_back(brave_canvas::mojom::Card::New(

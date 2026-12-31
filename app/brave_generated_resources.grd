@@ -259,6 +259,9 @@
       <message name="IDS_BRAVE_CANVAS_COPY_URL" desc="Button in the header of a canvas card preview that copies the page address">
         Copy link
       </message>
+      <message name="IDS_BRAVE_NEW_TAB_PREVIEW_SWITCH" desc="Accessibility name of the small preview of a link opened in a background tab. Clicking it switches to that tab.">
+        Switch to this tab
+      </message>
       <message name="IDS_BRAVE_CANVAS_CLOSE_PREVIEW" desc="Button in the header of a canvas card preview that closes it">
         Close preview
       </message>

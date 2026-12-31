@@ -1,6 +1,10 @@
 # Tasks
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-31.
+
+Fix: the address bar stayed hidden in Tabs after switching from Canvas with no
+card open (`UpdateTopContainerForCanvas` now shows the top container again).
+Not built or checked live yet.
 
 Link preview (D19): holding the left button on a link for 1 second, or
 dragging it onto the zone in the middle of the page, opens it in Brave's Peek
@@ -187,6 +191,7 @@ deleted in C1.
 | C5 | Morph between page and card for layout switch and card open/close (under 300 ms, instant with reduced motion). | todo |
 | C6 | No address bar in Canvas; the card header is the toolbar (D22). | done on Windows. Checked: toolbar hidden, floating window buttons, preview header with suggestions and navigation to a typed address, full window, close, Ctrl+L and Ctrl+T (sent as commands), Tabs and back, drag area by hit test. Not checked: collapse from full window, copy link, permission prompts, downloads, extension popups, app menu, maximized and fullscreen, vertical tabs, infobars, dark theme, private windows, split view, sidebar on the left. |
 | C7 | Ctrl+click on a link moves the open card to the new tab. | rolled back at the user's request (2026-12-30): Ctrl+click opens a background tab and the card stays. |
+| C8 | Small live preview of a link opened in a background tab, Canvas only (D23). | done on Windows. Checked: preview, scaled page, click to switch, x, 5 s close, several links in a row, switching to the previewed tab, closing the card, changing to Tabs, nothing in Tabs, card images after closing the opener. Not checked: hover stopping the count (needs a real pointer), dark theme, private window, split view. |
 
 ### Risks to settle
 
